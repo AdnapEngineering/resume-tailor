@@ -151,7 +151,9 @@ OTHER_SEC = re.compile(
     r"languages|interests|references|training|affiliations|memberships|courses|coursework)$", re.I)
 LOCATION = re.compile(r"(?:[A-Z][\w.'-]*(?: [A-Z][\w.'-]*)*(?:, ?(?:[A-Z]{2}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)| [A-Z]{2})"
                       r"(?: \((?:[Rr]emote|[Hh]ybrid)\))?|Remote|Hybrid)")
-BULLET = re.compile(r"^\s*(?:[-*•▪◦●■–·]|\d+[.)])\s+")
+MARKS = "-*•▪◦●■–·∙‣⁃\uf0b7\uf0a7"  # \uf0b7/\uf0a7: Symbol-font bullets from Word PDFs
+BULLET = re.compile(rf"^\s*(?:[{re.escape(MARKS)}]|\d+[.)])\s+")
+LONE_MARK = re.compile(rf"^\s*[{re.escape(MARKS)}]\s*$")
 DATE = re.compile(
     r"(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(?:\d{1,2}/)?(?:19|20)\d\d"
     r"\s*(?:-|–|—|to)\s*(?:(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?"
@@ -253,10 +255,16 @@ def parse_lines(lines):
         companies.append(cur)
         header = []
 
+    pending_mark = False
     for raw in lines:
         line = raw.strip()
         if not line:
             continue
+        if LONE_MARK.match(line):  # some pdftotext versions put the bullet glyph on its own line
+            pending_mark = True
+            continue
+        if pending_mark:
+            line, pending_mark = "- " + line, False
         h = heading_of(line)
         if h:
             sec = ("summary" if SUMMARY_SEC.match(h) else "exp" if EXPERIENCE_SEC.match(h)
