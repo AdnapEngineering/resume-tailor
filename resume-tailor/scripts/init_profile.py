@@ -472,7 +472,7 @@ def main():
           f"{len(parsed['companies'])} employer(s), {n_bullets} bullet(s).")
     if not n_bullets:
         print("  Found no bullets. Check that experience sits under a heading like 'Experience' and each "
-              "achievement starts with a bullet (-, *, •) or \\item; or ask Claude to draft the evidence bank "
+              "achievement starts with a bullet (-, *, •) or \\item; or ask your agent to draft the evidence bank "
               "with you instead.")
     if parsed["skills_only_detected"]:
         print(f"Skills in your skills section but no bullet (review for skills_only): "
@@ -480,12 +480,12 @@ def main():
     print("\nNext steps:")
     step = 1
     if not is_tex:
-        print(f"  {step}. Tailoring edits and checks a LaTeX file. Ask Claude Code to convert this resume to LaTeX")
+        print(f"  {step}. Tailoring edits and checks a LaTeX file. Ask your agent to convert this resume to LaTeX")
         print("     (keeping your own look, or using templates/Candidate_Name_Resume.tex), then run")
         print("     init_profile.py --resume <that .tex>: it fills in base_resume and keeps your evidence bank.")
         step += 1
     print(f"  {step}. Fill in the Ceiling / Do not write notes in {os.path.join(prof, 'evidence-bank.md')}.")
-    print("     Easiest: ask Claude Code to \"interview me to fill in my resume-tailor evidence bank\".")
+    print("     Easiest: ask your agent to \"interview me to fill in my resume-tailor evidence bank\".")
     print(f"  {step + 1}. Review the lists in {cfg_path} (skills_only, off_surface, do_not_write).")
     print("  " + str(step + 2) + ". Check: python3 resume-tailor/scripts/check_variant.py --check-setup")
 
