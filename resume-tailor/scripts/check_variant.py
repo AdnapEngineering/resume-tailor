@@ -193,7 +193,7 @@ def check_setup(cfg):
         if todo:
             record("WARN", "setup", f"evidence-bank.md has {todo} TODO note(s) across {claims} claim(s): "
                                     "fill in each Ceiling / Do not write so the skill can't overclaim "
-                                    "(ask Claude to interview you through it)")
+                                    "(ask your agent to interview you through it)")
         else:
             record("PASS", "setup", f"evidence-bank.md: {claims} claim(s), no TODOs left")
     else:
