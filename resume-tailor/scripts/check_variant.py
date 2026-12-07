@@ -212,17 +212,46 @@ def body_of(tex):
     return m.group(1) if m else tex
 
 
-def items_of(body):
-    parts = re.split(r"\\item\b", body)[1:]
+def bullet_macros(src):
+    """Commands the preamble defines around \\item (e.g. Jake's \\resumeItem),
+    so bullets are found in any LaTeX layout, not only the template's."""
+    names = set()
+    for m in re.finditer(r"\\(?:re)?newcommand\*?\{?\\(\w+)\}?(?:\[\d\])?(?:\[[^\]]*\])?\{", src):
+        depth, i = 1, m.end()
+        while i < len(src) and depth:
+            depth += {"{": 1, "}": -1}.get(src[i], 0)
+            i += 1
+        defn = src[m.end():i]
+        # a bullet wraps \item; a job heading (\resumeSubheading) wraps \item around a table
+        if re.search(r"\\item\b", defn) and not re.search(r"tabular|\\textbf\{#", defn):
+            names.add(m.group(1))
+    return sorted(names)
+
+
+def items_of(body, macros=()):
+    alts = [r"\\item\b"] + [rf"\\{re.escape(n)}\b" for n in macros]
+    parts = re.split("|".join(alts), body)[1:]
     out = []
     for p in parts:
-        p = re.split(r"\\end\{itemize\}|\\begin\{itemize\}", p)[0]
-        out.append(" ".join(p.split()))
+        p = re.split(r"\\end\{itemize\}|\\begin\{itemize\}|\\resumeItemListEnd|\\resumeItemListStart", p)[0]
+        p = p.strip()
+        if p.startswith("{") and p.endswith("}"):
+            p = p[1:-1]  # \resumeItem{...}
+        p = " ".join(p.split())
+        if p and not re.fullmatch(r"\[[^\]]*\]", p):
+            out.append(p)
     return out
+
+
+SUMMARY_HEAD = re.compile(
+    r"\\\w*section\*?\{\s*(?:professional\s+|career\s+)?(?:summary|profile|about(?: me)?|overview)\s*\}"
+    r"(.*?)(?=\\\w*section\*?\{|\\end\{document\}|$)", re.I | re.S)
 
 
 def summary_of(body):
     m = re.search(r"\\sectionhead\{[^}]*\}.*?\\endgroup(.*?)\\sectionhead", body, re.S)
+    if not m:
+        m = SUMMARY_HEAD.search(body)  # any layout with a Summary/Profile section
     return " ".join(m.group(1).split()) if m else ""
 
 
@@ -303,6 +332,7 @@ def main():
         for item in (cfg.get("misspelled") or [])
     ]
 
+    not_run = []  # checks this layout doesn't support, reported together at the end
     tex_path = os.path.abspath(a.tex)
     is_base = bool(base_path) and os.path.abspath(os.path.expanduser(base_path)) == tex_path
     d, name = os.path.split(tex_path)
@@ -442,12 +472,16 @@ def main():
                         f"sub-heading wraps (must be 1 line): {after[:3]}",
                     )
     else:
-        record("WARN", "no-wrap", "no \\sectionhead{} found; check the sub-heading by eye")
+        not_run.append("one-line sub-heading (no \\sectionhead{})")
 
     # ---- PDF metadata title matches the visible role heading ----
     # A variant that retitles the heading (e.g. drops "Senior" for a mid-level
     # req) but keeps the base's pdftitle leaks the old title to an ATS.
     pt = re.search(r"pdftitle=\{([^}]*)\}", strip_comments(src))
+    if not m:
+        not_run.append("pdftitle vs. role heading (no \\sectionhead{})")
+    elif not pt:
+        record("WARN", "metadata", "no pdftitle in \\hypersetup: an ATS may show the file name as the title")
     if m and pt:
         heading = plain(m.group(1)).replace("\\&", "&").strip()
         title = pt.group(1).replace("\\&", "&")
@@ -514,7 +548,9 @@ def main():
             )
 
     # ---- sentence shape on \item lines only ----
-    items = items_of(body)
+    items = items_of(body, bullet_macros(src))
+    if not items:
+        not_run.append("bullet shape and skills-only-in-bullets (found no \\item bullets or a command wrapping \\item)")
     for n, it in enumerate(items, 1):
         t = plain(it)
         t = re.sub(r"^\{\\bfseries [^}]*\}\s*", "", t)  # bold category label
@@ -546,7 +582,7 @@ def main():
     # ---- scope lists ----
     summary = plain(summary_of(body))
     if not summary:
-        record("WARN", "scope", "couldn't isolate the summary; check it by eye for skills-only terms")
+        not_run.append("skills-only terms in the summary (no \\sectionhead block or Summary/Profile section)")
     flat_body = " ".join(plain(body).split())
     if skills_only_re:
         so = sorted({m.group(0) for t in items + [summary] for m in skills_only_re.finditer(plain(t))})
@@ -617,6 +653,9 @@ def main():
             record("WARN", "ats", "no job_description.txt in the folder")
         elif len(open(jd, encoding="utf-8", errors="replace").read().split()) < 150:
             record("WARN", "ats", "job_description.txt is under 150 words: save the posting verbatim and whole")
+
+    if not_run:
+        record("WARN", "layout", "NOT CHECKED in this layout (check by eye): " + "; ".join(not_run))
 
     print("\n--- extracted header (eyeball the centered blocks) ---")
     print("\n".join(lines[:14]))
