@@ -162,6 +162,16 @@ class TestInitProfile(Base):
         r = run("init_profile.py", "--resume", txt, home=self.home)
         self.assertIn("1 employer(s), 2 bullet(s)", r.stdout)
 
+    def test_unmapped_bullet_glyphs(self):
+        # what pdftotext gives for a bullet font with no Unicode map (Ubuntu CI: \x88)
+        txt = os.path.join(self.tmp, "r.txt")
+        write(txt, "Experience\nBrightline Software\nAccount Executive\n03/2021 - Present\n"
+                   "\x88 Closed $4.2M in new ARR.\n\uf0b7 Built a renewal playbook.\n"
+                   "$4.2M is not a bullet line\n")
+        r = run("init_profile.py", "--resume", txt, home=self.home)
+        self.assertIn("1 employer(s), 2 bullet(s)", r.stdout)
+        self.assertIn("Closed $4.2M in new ARR.", self.bank())
+
     def test_text_first_then_tex_keeps_the_bank(self):
         run("init_profile.py", "--resume", os.path.join(FIXTURES, "sales.md"), home=self.home)
         self.assertEqual(self.config()["base_resume"], "")

@@ -25,6 +25,7 @@ Works for any career: nothing here assumes software engineering.
 """
 import argparse
 import json
+import unicodedata
 import os
 import re
 import sys
@@ -151,9 +152,43 @@ OTHER_SEC = re.compile(
     r"languages|interests|references|training|affiliations|memberships|courses|coursework)$", re.I)
 LOCATION = re.compile(r"(?:[A-Z][\w.'-]*(?: [A-Z][\w.'-]*)*(?:, ?(?:[A-Z]{2}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)| [A-Z]{2})"
                       r"(?: \((?:[Rr]emote|[Hh]ybrid)\))?|Remote|Hybrid)")
-MARKS = "-*•▪◦●■–·∙‣⁃\uf0b7\uf0a7"  # \uf0b7/\uf0a7: Symbol-font bullets from Word PDFs
-BULLET = re.compile(rf"^\s*(?:[{re.escape(MARKS)}]|\d+[.)])\s+")
-LONE_MARK = re.compile(rf"^\s*[{re.escape(MARKS)}]\s*$")
+MARKS = "-*•▪◦●■–·∙‣⁃"
+NOT_MARKS = "'\"%&#@!?.,;:/\\$€£"
+
+
+def is_mark(ch):
+    """A bullet glyph: the usual ones, or any lone symbol / control / private-use
+    character. PDFs whose bullet font has no Unicode map extract it as junk
+    such as \\x88 or \\uf0b7, depending on the pdftotext version."""
+    if ch in MARKS:
+        return True
+    return ch not in NOT_MARKS and unicodedata.category(ch) in ("Cc", "Co", "So", "Sm", "Pd", "Po")
+
+
+class _Bullet:
+    """Line-start bullet: a mark or "1." / "1)" followed by whitespace."""
+    num = re.compile(r"^\s*\d+[.)]\s+")
+
+    def match(self, line):
+        t = line.lstrip()
+        return bool(self.num.match(line) or (len(t) > 1 and is_mark(t[0]) and t[1].isspace()))
+
+    def sub(self, _repl, line):
+        if self.num.match(line):
+            return self.num.sub("", line)
+        return line.lstrip()[1:].lstrip() if self.match(line) else line
+
+
+BULLET = _Bullet()
+
+
+class _LoneMark:
+    def match(self, line):
+        t = line.strip()
+        return len(t) == 1 and is_mark(t)
+
+
+LONE_MARK = _LoneMark()
 DATE = re.compile(
     r"(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(?:\d{1,2}/)?(?:19|20)\d\d"
     r"\s*(?:-|–|—|to)\s*(?:(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?"
