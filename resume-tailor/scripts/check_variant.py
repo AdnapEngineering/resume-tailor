@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Mechanical gates for a tailored resume variant (gates 3 and 4 in bullet-craft.md).
 
-Reads candidate-specific settings from resume-tailor/config.json (or
-~/.config/resume-tailor/config.json, or --config), falling back to
-config.example.json defaults so you never have to edit Python code to
-customize the skill.
+Reads your settings from your profile folder (~/.config/resume-tailor/, or
+$RESUME_TAILOR_HOME): config.json and evidence-bank.md, both written by
+init_profile.py. Your personal files never live inside the skill folder, so the
+repo stays safe to share and to `git pull`.
 
 Usage:
   check_variant.py [VARIANT.tex] [--base BASE.tex] [--keywords KW.txt]
-                   [--config CONFIG.json] [--no-compile] [--mirror SKILLS_DIR]
+                   [--config CONFIG.json] [--no-compile]
                    [--max-pages N] [--check-setup]
 
   --base         canonical base .tex (defaults to base_resume in config.json)
@@ -16,13 +16,11 @@ Usage:
                  Lines starting with # are skipped; "# gap: X" records a JD keyword
                  with no evidence (a coverage gap), "# ask: X" one that may be real
                  but unrecorded (a question for the candidate), and the report lists both
-  --config       path to config.json
+  --config       path to config.json (default: <profile>/config.json)
   --no-compile   skip pdflatex (use the existing PDF next to the .tex)
-  --mirror       skills root containing resume-tailor/ and cover-letter-generator/;
-                 verifies the mirrored reference files match
   --max-pages    maximum allowed PDF page count (overrides config.json max_pages)
   --check-setup  verify system tools (pdflatex, pdfinfo, pdftotext), config.json,
-                 base_resume, and evidence-bank.md
+                 base_resume, and how much of evidence-bank.md is still TODO
 
 Exit code 0 = all hard gates pass, 1 = at least one FAIL. WARN lines are for
 judgment and don't fail the run.
@@ -37,29 +35,31 @@ import sys
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+
+def profile_dir():
+    """Where the user's own files live: never inside the skill folder."""
+    return os.path.expanduser(os.environ.get("RESUME_TAILOR_HOME") or "~/.config/resume-tailor")
+
+
+def bank_path():
+    return os.path.join(profile_dir(), "evidence-bank.md")
+
+
+# Career-specific lists start empty: init_profile.py and the user fill them in.
 DEFAULT_CONFIG = {
-    "base_resume": "~/Documents/resumes/Candidate_Name_Resume.tex",
+    "base_resume": "",
     "output_dir": "~/Documents/resumes",
-    "variant_filename": "Candidate_Name_resume.tex",
+    "variant_filename": "",
     "max_pages": 2,
-    "skills_only": ["Bash", "Lambda", "k6", "Vault", "Rust", "ClickHouse"],
-    "off_surface": ["Scala", "Spark", "Flink", "Cassandra", "MongoDB", "DynamoDB", "GCP", "Azure", "Istio", "Pulsar", "RabbitMQ", "Elixir", "C++", "Datadog"],
+    "skills_only": [],
+    "off_surface": [],
     "do_not_write": [],
     "custom_scope_fails": [],
-    "tagline_parts": [
-        "Event-Driven Architecture", "Test Automation & Quality", "Test Automation & CI/CD",
-        "Database Scaling & Migrations", "Reliability & Scale", "Latency & Performance",
-        "Storage & Caching", "Event Streaming", "Platform Engineering",
-        "Data Modeling", "Change Data Capture", "Observability & Reliability",
-        "Code Review & Mentorship", "API & Service Development", "Security & Compliance",
-        "Zero-Downtime Migrations", "Healthcare Data Systems", "Infrastructure as Code",
-        "Payments & Banking Systems", "Incident Response & SLOs",
-        "Distributed Systems & Scalability", "Cloud Infrastructure & DevOps",
-        "Data Pipelines & Analytics",
-    ],
-    "noun_opening_allowlist": ["Solo backend owner"],
+    "tagline_parts": [],
+    "noun_opening_allowlist": [],
     "excluded_companies": [],
     "forbidden_sections": [],
+    "misspelled": [],
 }
 
 MISSPELLED = [
@@ -86,7 +86,9 @@ BANLIST = [
 
 HEADINGS = re.compile(
     r"^\s*(summary|professional summary|core competencies|professional experience|"
-    r"experience|technical proficiencies|technical skills|skills|education|projects)\s*$",
+    r"experience|work experience|technical proficiencies|technical skills|skills|"
+    r"education|projects|certifications|licenses(?: & certifications)?|publications|"
+    r"awards|volunteer(?: experience)?|clinical experience|leadership)\s*$",
     re.I,
 )
 IRREGULAR = {
@@ -106,7 +108,8 @@ METRIC = re.compile(
     r"|(?:~?\d+-hour)"                                           # ~2-hour
     r"|(?:\d+-team)"                                             # 6-team department
     r"|(?:sub-\d+-minute)"                                       # sub-30-minute
-    r"|(?:\d+-engineer)"                                         # 10-engineer team
+    r"|(?:\d+-(?:engineer|person|people|member|bed|store|site|seat|state|country)s?)"  # 10-person team
+    r"|(?:~?\\?\$\s?\d+(?:[.,]\d+)*\s?(?:[KMB]|million|billion)?\+?)"  # $4.2M+, \$1.2 million
     r"|(?:~?\d{1,3}(?:,\d{3})+\+?)"                              # 4,000+
     r"|(?:~?\d+(?:\.\d+)?\+?\s*\\?%)"                            # 45%, ~30%
     r"|(?:\d+\+(?:/wk)?)"                                        # 500+/wk
@@ -119,7 +122,6 @@ PROCESS_END = re.compile(
     r"(?:partner(?:ed|ing) with|collaborat\w+ with|in Scrum sprints)[^;.]{0,70}\.?\s*$",
     re.I,
 )
-MIRRORED = [("evidence-bank.md", True), ("recent-applications.md", False)]
 
 results = []
 
@@ -133,9 +135,8 @@ def load_config(explicit_path=None):
     candidates = [
         explicit_path,
         os.environ.get("RESUME_TAILOR_CONFIG"),
-        os.path.join(SKILL_DIR, "config.json"),
-        os.path.expanduser("~/.config/resume-tailor/config.json"),
-        os.path.join(SKILL_DIR, "config.example.json"),
+        os.path.join(profile_dir(), "config.json"),
+        os.path.join(SKILL_DIR, "config.json"),  # older installs kept it in the skill folder
     ]
     loaded_from = None
     for p in candidates:
@@ -159,45 +160,44 @@ def compile_word_list_regex(words):
 
 def check_setup(cfg):
     print("=== resume-tailor setup check ===")
+    print(f"profile folder: {profile_dir()}")
+    fix = "run: python3 scripts/init_profile.py --resume /path/to/Your_Name_Resume.tex"
     cfg_path = cfg.get("_loaded_from")
-    is_example = cfg_path and cfg_path.endswith("config.example.json")
-    if cfg_path and not is_example:
+    if cfg_path:
         record("PASS", "setup", f"config loaded from {cfg_path}")
+        if os.path.dirname(cfg_path) == SKILL_DIR:
+            record("WARN", "setup", f"config.json is inside the skill folder; move it to {profile_dir()} "
+                                    "so it can't be committed with the repo")
     else:
-        record(
-            "WARN",
-            "setup",
-            f"no config.json found (using {cfg_path or 'built-in defaults'}); "
-            "run `python3 scripts/init_profile.py --resume /path/to/Resume.tex` or copy config.example.json to config.json",
-        )
+        record("FAIL", "setup", f"no config.json in {profile_dir()}; {fix}")
 
     for tool in ("pdflatex", "pdfinfo", "pdftotext"):
         found = shutil.which(tool)
         record(
             "PASS" if found else "FAIL",
             "setup",
-            f"{tool}: {found}" if found else f"{tool} not found on PATH (install texlive & poppler-utils)",
+            f"{tool}: {found}" if found else f"{tool} not found on PATH (install a TeX distribution and poppler)",
         )
 
     base = os.path.expanduser(cfg.get("base_resume") or "")
     if base and os.path.exists(base):
         record("PASS", "setup", f"base_resume found: {base}")
     else:
-        record("WARN", "setup", f"base_resume not found at '{base}' (update base_resume in config.json)")
+        record("FAIL", "setup", f"base_resume not found at '{base}' (set base_resume in config.json)")
 
-    bank = os.path.join(SKILL_DIR, "references", "evidence-bank.md")
+    bank = bank_path()
     if os.path.exists(bank):
         txt = open(bank, encoding="utf-8").read()
-        has_placeholder = "CUSTOMIZE THIS FILE" in txt or "Company A — Role / Team" in txt
-        record(
-            "WARN" if has_placeholder else "PASS",
-            "setup",
-            "evidence-bank.md still contains template placeholders"
-            if has_placeholder
-            else "evidence-bank.md exists and is customized",
-        )
+        todo = len(re.findall(r"\(TODO\b", txt))
+        claims = len(re.findall(r"\*\*Claim:\*\*", txt))
+        if todo:
+            record("WARN", "setup", f"evidence-bank.md has {todo} TODO note(s) across {claims} claim(s): "
+                                    "fill in each Ceiling / Do not write so the skill can't overclaim "
+                                    "(ask Claude to interview you through it)")
+        else:
+            record("PASS", "setup", f"evidence-bank.md: {claims} claim(s), no TODOs left")
     else:
-        record("FAIL", "setup", f"missing {bank}")
+        record("FAIL", "setup", f"no evidence bank at {bank}; {fix}")
 
     return report()
 
@@ -239,27 +239,6 @@ def plain(s):
     return s
 
 
-def check_mirror(root):
-    for fname, has_header in MIRRORED:
-        rt = os.path.join(root, "resume-tailor", "references", fname)
-        cl = os.path.join(root, "cover-letter-generator", "references", fname)
-        if not (os.path.exists(rt) and os.path.exists(cl)):
-            record("WARN", "mirror", f"one {fname} copy is missing")
-            continue
-        r_txt = open(rt, encoding="utf-8").read().replace("\r\n", "\n")
-        if has_header:
-            r_txt = re.sub(r"^<!--.*?-->\s*\n", "", r_txt, count=1, flags=re.S)
-        c_txt = open(cl, encoding="utf-8").read().replace("\r\n", "\n")
-        if has_header:
-            c_txt = re.sub(r"^<!--.*?-->\s*\n", "", c_txt, count=1, flags=re.S)
-        same = r_txt == c_txt
-        record(
-            "PASS" if same else "FAIL",
-            "mirror",
-            f"{fname} copies match" if same else f"{fname} copies have diverged",
-        )
-
-
 def metric_src(body):
     return (
         body.replace("\\til ", "~")
@@ -286,7 +265,6 @@ def main():
     ap.add_argument("--keywords")
     ap.add_argument("--config")
     ap.add_argument("--no-compile", action="store_true")
-    ap.add_argument("--mirror")
     ap.add_argument("--max-pages", type=int)
     ap.add_argument("--check-setup", action="store_true")
     a = ap.parse_args()
@@ -295,12 +273,8 @@ def main():
     if a.check_setup:
         return check_setup(cfg)
 
-    if not a.tex and not a.mirror:
-        ap.error("give a VARIANT.tex, --mirror SKILLS_DIR, or --check-setup")
-    if a.mirror:
-        check_mirror(a.mirror)
     if not a.tex:
-        return report()
+        ap.error("give a VARIANT.tex, or --check-setup")
 
     max_pages = a.max_pages or int(cfg.get("max_pages") or 2)
     base_path = a.base
@@ -324,7 +298,13 @@ def main():
         for item in (cfg.get("custom_scope_fails") or [])
     ]
 
+    misspelled = MISSPELLED + [
+        (item["pattern"], item["right"]) if isinstance(item, dict) else tuple(item)
+        for item in (cfg.get("misspelled") or [])
+    ]
+
     tex_path = os.path.abspath(a.tex)
+    is_base = bool(base_path) and os.path.abspath(os.path.expanduser(base_path)) == tex_path
     d, name = os.path.split(tex_path)
     pdf = os.path.join(d, name[:-4] + ".pdf")
     src = open(tex_path, encoding="utf-8").read()
@@ -357,6 +337,10 @@ def main():
         warns = re.findall(r"Overfull \\hbox.*", r.stdout)
         if warns:
             record("WARN", "render", f"{len(warns)} overfull hbox(es): {warns[0]}")
+        for ext in (".aux", ".log", ".out"):  # keep the folder to .tex + .pdf
+            aux = os.path.join(d, name[:-4] + ext)
+            if os.path.exists(aux):
+                os.remove(aux)
 
     if not os.path.exists(pdf):
         record("FAIL", "render", f"no PDF at {pdf}")
@@ -576,7 +560,7 @@ def main():
     if off_surface_re:
         off = sorted({m.group(0) for m in off_surface_re.finditer(flat_body)})
         if off:
-            record("FAIL", "scope", f"not on the verified stack surface (off_surface): {off}")
+            record("FAIL", "scope", f"not in your verified skills (off_surface in config.json): {off}")
     for rx, why in do_not_write:
         dm = re.search(rx, flat_body, re.I)
         if dm:
@@ -585,7 +569,7 @@ def main():
         cm = re.search(rx, flat_body, re.I)
         if cm:
             record("FAIL", gate_name, f"'{cm.group(0)}': {why}")
-    for rx, right in MISSPELLED:
+    for rx, right in misspelled:
         sm = re.search(rx, flat_body)
         if sm:
             record("FAIL", "spelling", f"'{sm.group(0)}': the owner spells it '{right}'")
@@ -599,7 +583,7 @@ def main():
         var_m = {norm_metric(x) for x in METRIC.findall(metric_src(body))}
         lost = sorted(base_m - var_m)
         new = sorted(var_m - base_m)
-        bank_p = os.path.join(SKILL_DIR, "references", "evidence-bank.md")
+        bank_p = bank_path()
         if new and os.path.exists(bank_p):
             bank_n = norm_metric(metric_src(open(bank_p, encoding="utf-8").read()))
             new = [x for x in new if x not in bank_n]
@@ -615,7 +599,7 @@ def main():
                 "evidence",
                 f"metrics in neither the base nor the evidence bank (confirm with user): {new}",
             )
-        for par in sorted(set(re.findall(r"\((?:senior|staff)-led[^)]*\)", bbody))):
+        for par in sorted(set(re.findall(r"\([^()]*-led\b[^)]*\)", bbody))):
             if par not in body:
                 record(
                     "WARN",
@@ -624,14 +608,15 @@ def main():
                     f"wherever the claim it qualifies still appears",
                 )
 
-    # ---- build hygiene (SKILL.md step 8) ----
-    if not re.search(r"^%.*(?:Resume\.tex|base|https?://)", "\n".join(src.splitlines()[:6]), re.I | re.M):
-        record("WARN", "render", "no lineage comment at the top of the .tex (base path, posting URL, date)")
-    jd = os.path.join(d, "job_description.txt")
-    if not os.path.exists(jd):
-        record("WARN", "ats", "no job_description.txt in the folder")
-    elif len(open(jd, encoding="utf-8", errors="replace").read().split()) < 150:
-        record("WARN", "ats", "job_description.txt is under 150 words: save the posting verbatim and whole")
+    # ---- build hygiene (SKILL.md step 8): variants only, not the base itself ----
+    if not is_base:
+        if not re.search(r"^%.*(?:Resume\.tex|base|https?://)", "\n".join(src.splitlines()[:6]), re.I | re.M):
+            record("WARN", "render", "no lineage comment at the top of the .tex (base path, posting URL, date)")
+        jd = os.path.join(d, "job_description.txt")
+        if not os.path.exists(jd):
+            record("WARN", "ats", "no job_description.txt in the folder")
+        elif len(open(jd, encoding="utf-8", errors="replace").read().split()) < 150:
+            record("WARN", "ats", "job_description.txt is under 150 words: save the posting verbatim and whole")
 
     print("\n--- extracted header (eyeball the centered blocks) ---")
     print("\n".join(lines[:14]))

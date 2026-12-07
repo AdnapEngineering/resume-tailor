@@ -1,60 +1,16 @@
 {
-  "_comment": "Copy this file to resume-tailor/config.json (or ~/.config/resume-tailor/config.json) and edit it. None of the Python scripts need to be edited directly.",
-  "base_resume": "~/Documents/resumes/Candidate_Name_Resume.tex",
+  "_comment": "Reference only. init_profile.py writes your real config to ~/.config/resume-tailor/config.json (or $RESUME_TAILOR_HOME). Keys starting with _ are ignored. See HOW_TO_CUSTOMIZE.md for what each list does, with examples for different careers.",
+  "base_resume": "~/Documents/resumes/Your_Name_Resume.tex",
   "output_dir": "~/Documents/resumes",
-  "variant_filename": "Candidate_Name_resume.tex",
+  "variant_filename": "Your_Name_resume.tex",
   "max_pages": 2,
-  "skills_only": ["Bash", "Lambda", "k6", "Vault", "Rust", "ClickHouse"],
-  "off_surface": ["Scala", "Spark", "Flink", "Cassandra", "MongoDB", "DynamoDB", "GCP", "Azure", "Istio", "Pulsar", "RabbitMQ", "Elixir", "C++", "Datadog"],
-  "do_not_write": [
-    {
-      "pattern": "\\bProjectHarbor\\b",
-      "reason": "internal product codename; write \"shipment platform\""
-    },
-    {
-      "pattern": "\\bled a team of\\b|\\bmanag(?:ed|ing) (?:a team|\\d+|three)\\b",
-      "reason": "team ceiling is \"led the migration\", never managed or led a team of"
-    },
-    {
-      "pattern": "\\barchitected (?:the|a|its) (?:[\\w-]+ ){0,2}(?:platform|architecture)\\b",
-      "reason": "\"architected\" covers only the specific components built, never the broader platform"
-    }
-  ],
-  "custom_scope_fails": [
-    {
-      "pattern": "(?-i:\\bBash\\b)(?! \\(scripting\\))",
-      "gate": "scope",
-      "reason": "'Bash' must be written as 'Bash (scripting)'"
-    }
-  ],
-  "tagline_parts": [
-    "Event-Driven Architecture",
-    "Test Automation & Quality",
-    "Test Automation & CI/CD",
-    "Database Scaling & Migrations",
-    "Reliability & Scale",
-    "Latency & Performance",
-    "Storage & Caching",
-    "Event Streaming",
-    "Platform Engineering",
-    "Data Modeling",
-    "Change Data Capture",
-    "Observability & Reliability",
-    "Code Review & Mentorship",
-    "API & Service Development",
-    "Security & Compliance",
-    "Zero-Downtime Migrations",
-    "Healthcare Data Systems",
-    "Infrastructure as Code",
-    "Payments & Banking Systems",
-    "Incident Response & SLOs",
-    "Distributed Systems & Scalability",
-    "Cloud Infrastructure & DevOps",
-    "Data Pipelines & Analytics"
-  ],
-  "noun_opening_allowlist": [
-    "Solo backend owner"
-  ],
+  "skills_only": [],
+  "off_surface": [],
+  "do_not_write": [],
+  "custom_scope_fails": [],
+  "tagline_parts": [],
+  "noun_opening_allowlist": [],
   "excluded_companies": [],
-  "forbidden_sections": []
+  "forbidden_sections": [],
+  "misspelled": []
 }
