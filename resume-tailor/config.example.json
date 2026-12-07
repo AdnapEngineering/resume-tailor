@@ -55,5 +55,6 @@
   "noun_opening_allowlist": [
     "Solo backend owner"
   ],
-  "excluded_companies": []
+  "excluded_companies": [],
+  "forbidden_sections": []
 }

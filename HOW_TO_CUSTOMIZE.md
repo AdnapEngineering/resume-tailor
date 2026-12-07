@@ -67,6 +67,7 @@ Open `resume-tailor/config.json` and adjust three simple lists:
 - **`skills_only`**: Technologies you have light, scripting-only, or personal-project exposure to. They are allowed in your **Technical Proficiencies** table, but `check_variant.py` will **FAIL** if the AI tries to slip them into a work-experience bullet or the summary.
 - **`off_surface`**: Common technologies in job descriptions that you have **never** used. If the AI hallucinates any of these anywhere on the resume, `check_variant.py` **FAILS**.
 - **`do_not_write`**: Internal company codenames or scope overreaches (like `"led a team of"` when you were an IC tech lead) that must never appear.
+- **`forbidden_sections`** (optional): Section headings you have cut from your base resume (for example `"Core Competencies"`). If an older variant or the AI brings one back, `check_variant.py` **FAILS**.
 
 ### B. Fill in your scope ceilings in `resume-tailor/references/evidence-bank.md`
 
