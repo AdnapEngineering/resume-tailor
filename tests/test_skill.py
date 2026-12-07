@@ -1,0 +1,284 @@
+"""End-to-end tests for the resume-tailor scripts.
+
+Run from the repo root:  python3 -m unittest discover -s tests -v
+
+Standard library only. Tests that compile LaTeX are skipped when pdflatex or
+pdftotext is missing. Every test uses a throwaway profile folder
+(RESUME_TAILOR_HOME), so nothing touches your own ~/.config/resume-tailor.
+"""
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS = os.path.join(ROOT, "resume-tailor", "scripts")
+TEMPLATES = os.path.join(ROOT, "templates")
+FIXTURES = os.path.join(ROOT, "tests", "fixtures")
+HAS_TEX = all(shutil.which(t) for t in ("pdflatex", "pdfinfo", "pdftotext"))
+needs_tex = unittest.skipUnless(HAS_TEX, "pdflatex/pdfinfo/pdftotext not installed")
+
+
+def run(script, *args, home, cwd=None):
+    env = dict(os.environ, RESUME_TAILOR_HOME=home)
+    return subprocess.run([sys.executable, os.path.join(SCRIPTS, script), *args],
+                          capture_output=True, text=True, env=env, cwd=cwd)
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def lines(out, level):
+    return [l for l in out.splitlines() if l.startswith(f"[{level}]")]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="rt-test-")
+        self.home = os.path.join(self.tmp, "profile")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def copy(self, src, name=None):
+        dst = os.path.join(self.tmp, name or os.path.basename(src))
+        shutil.copy(src, dst)
+        return dst
+
+    def bank(self):
+        with open(os.path.join(self.home, "evidence-bank.md"), encoding="utf-8") as f:
+            return f.read()
+
+    def config(self):
+        with open(os.path.join(self.home, "config.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def set_config(self, **kw):
+        cfg = self.config()
+        cfg.update(kw)
+        with open(os.path.join(self.home, "config.json"), "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+
+
+class TestSkillFile(unittest.TestCase):
+    def test_frontmatter_fits_the_skill_format(self):
+        text = read(os.path.join(ROOT, "resume-tailor", "SKILL.md"))
+        fm = text.split("---")[1]
+        fields = dict(l.split(": ", 1) for l in fm.strip().splitlines())
+        self.assertEqual(fields["name"], "resume-tailor")
+        self.assertLessEqual(len(fields["description"]), 1024, "skill format caps description at 1,024 chars")
+
+    def test_no_personal_files_tracked(self):
+        r = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
+        if r.returncode != 0:
+            self.skipTest("not a git checkout")
+        tracked = r.stdout.split()
+        for path in ("resume-tailor/config.json", "resume-tailor/references/evidence-bank.md",
+                     "resume-tailor/references/recent-applications.md"):
+            self.assertNotIn(path, tracked)
+
+
+class TestInitProfile(Base):
+    def test_template_resumes_parse_exactly(self):
+        for name, employers in (("Candidate_Name_Resume.tex", 2), ("Nurse_Example_Resume.tex", 2),
+                                ("Sales_Example_Resume.tex", 2)):
+            with self.subTest(name):
+                home = os.path.join(self.tmp, name)
+                r = run("init_profile.py", "--resume", os.path.join(TEMPLATES, name), home=home)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn(f"template LaTeX): {employers} employer(s)", r.stdout)
+
+    def test_starter_lists_are_empty(self):
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
+        cfg = self.config()
+        for key in ("skills_only", "off_surface", "do_not_write", "custom_scope_fails"):
+            self.assertEqual(cfg[key], [], key)
+        self.assertTrue(cfg["_suggested_skills_only"])
+
+    def test_any_format(self):
+        docx = os.path.join(self.tmp, "lee.docx")
+        paras = [("h", "Experience"), ("", "Northwind Retail, Austin TX"),
+                 ("", "Lifecycle Marketing Manager, 05/2022 - Present"),
+                 ("b", "Rebuilt the welcome series, lifting repeat purchase 11%."),
+                 ("b", "Ran 40+ A/B tests, raising open rate from 21% to 29%."),
+                 ("h", "Skills"), ("", "HubSpot, Klaviyo, SQL")]
+        ppr = {"h": '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>',
+               "b": '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>', "": ""}
+        xml = ('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+               + "".join(f"<w:p>{ppr[k]}<w:r><w:t>{t}</w:t></w:r></w:p>" for k, t in paras)
+               + "</w:body></w:document>")
+        with zipfile.ZipFile(docx, "w") as z:
+            z.writestr("word/document.xml", xml)
+        cases = [
+            ("nurse.txt", 2, 3, "## Mercy General Hospital (Sacramento, CA)", "Registered Nurse, Medical ICU (06/2019 - Present)"),
+            ("sales.md", 2, 3, "## Brightline Software (Denver, CO)", "Senior Account Executive (Mar 2021 - Present)"),
+            ("jake_style.tex", 1, 2, "## Northwind Retail (Austin, TX)", "Lifecycle Marketing Manager (05/2022 - Present)"),
+            ("plain_article.tex", 1, 2, "## Brightline Software (Denver, CO)", "Senior Account Executive (03/2021 - Present)"),
+            (docx, 1, 2, "## Northwind Retail (Austin TX)", "Lifecycle Marketing Manager (05/2022 - Present)"),
+        ]
+        for src, employers, bullets, heading, role in cases:
+            with self.subTest(os.path.basename(src)):
+                home = os.path.join(self.tmp, "p-" + os.path.basename(src))
+                path = src if os.path.isabs(src) else os.path.join(FIXTURES, src)
+                r = run("init_profile.py", "--resume", path, home=home)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn(f"{employers} employer(s), {bullets} bullet(s)", r.stdout)
+                bank = read(os.path.join(home, "evidence-bank.md"))
+                self.assertIn(heading, bank)
+                self.assertIn(role, bank)
+
+    def test_wrapped_text_bullet_is_joined(self):
+        run("init_profile.py", "--resume", os.path.join(FIXTURES, "nurse.txt"), home=self.home)
+        self.assertIn("cutting 30-day readmissions 14%.", self.bank())
+
+    @needs_tex
+    def test_pdf(self):
+        tex = self.copy(os.path.join(FIXTURES, "plain_article.tex"))
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", os.path.basename(tex)],
+                       cwd=self.tmp, capture_output=True)
+        r = run("init_profile.py", "--resume", tex[:-4] + ".pdf", home=self.home)
+        self.assertIn("1 employer(s), 2 bullet(s)", r.stdout)
+
+    def test_text_first_then_tex_keeps_the_bank(self):
+        run("init_profile.py", "--resume", os.path.join(FIXTURES, "sales.md"), home=self.home)
+        self.assertEqual(self.config()["base_resume"], "")
+        with open(os.path.join(self.home, "evidence-bank.md"), "a", encoding="utf-8") as f:
+            f.write("\nmy own note\n")
+        tex = self.copy(os.path.join(FIXTURES, "plain_article.tex"), "Dana_Cruz_Resume.tex")
+        r = run("init_profile.py", "--resume", tex, home=self.home)
+        self.assertIn("updated", r.stdout)
+        self.assertEqual(self.config()["base_resume"], tex)
+        self.assertEqual(self.config()["variant_filename"], "Dana_Cruz_resume.tex")
+        self.assertIn("my own note", self.bank())
+
+    def test_never_writes_into_the_skill_folder(self):
+        before = sorted(os.listdir(os.path.join(ROOT, "resume-tailor", "references")))
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
+        self.assertEqual(before, sorted(os.listdir(os.path.join(ROOT, "resume-tailor", "references"))))
+
+
+class TestCheckSetup(Base):
+    def test_fresh_install_fails_with_instructions(self):
+        r = run("check_variant.py", "--check-setup", home=self.home)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(any("no config.json" in l for l in lines(r.stdout, "FAIL")))
+
+    def test_counts_todos_after_init(self):
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
+        r = run("check_variant.py", "--check-setup", home=self.home)
+        self.assertTrue(any("22 TODO note(s) across 11 claim(s)" in l for l in lines(r.stdout, "WARN")), r.stdout)
+
+    def test_names_missing_latex_packages(self):
+        if not shutil.which("kpsewhich"):
+            self.skipTest("kpsewhich not installed")
+        tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "A_B_Resume.tex")
+        run("init_profile.py", "--resume", tex, home=self.home)
+        src = read(tex).replace(
+            "\\usepackage{needspace}", "\\usepackage{needspace,nosuchpkg-rt}")
+        write(tex, src)
+        r = run("check_variant.py", "--check-setup", home=self.home)
+        self.assertTrue(any("nosuchpkg-rt" in l and "tlmgr install" in l for l in lines(r.stdout, "FAIL")), r.stdout)
+
+
+@needs_tex
+class TestGate(Base):
+    def gate(self, tex, *extra):
+        return run("check_variant.py", tex, *extra, home=self.home, cwd=os.path.dirname(tex))
+
+    def test_templates_pass_against_themselves(self):
+        for name in ("Candidate_Name_Resume.tex", "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex"):
+            with self.subTest(name):
+                tex = self.copy(os.path.join(TEMPLATES, name))
+                r = self.gate(tex, "--base", tex)
+                self.assertEqual(r.returncode, 0, r.stdout[-1500:])
+                self.assertFalse(lines(r.stdout, "WARN"), "base vs itself should be clean")
+
+    def test_config_lists_catch_violations(self):
+        base = self.copy(os.path.join(TEMPLATES, "Nurse_Example_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        self.set_config(off_surface=["Cerner"], skills_only=["Spanish"], forbidden_sections=["Objective"],
+                        do_not_write=[{"pattern": r"\bmanaged the unit\b", "reason": "led, never managed"}],
+                        misspelled=[{"pattern": r"\bEPIC\b", "right": "Epic"}])
+        os.makedirs(os.path.join(self.tmp, "toApply", "Mercy"))
+        var = os.path.join(self.tmp, "toApply", "Mercy", "Jordan_Ellis_resume.tex")
+        src = read(base)
+        src = src.replace("Rebuilt the ICU-to-floor discharge checklist",
+                          "Managed the unit and rebuilt the EPIC discharge checklist in Cerner and Spanish", 1)
+        src = src.replace("readmissions 14\\%", "readmissions 15\\%")
+        src = src.replace("\\sectionhead{Professional Experience}",
+                          "\\sectionhead{Objective}\nSeeking a role.\n\n\\sectionhead{Professional Experience}", 1)
+        write(var, src)
+        r = self.gate(var, "--base", base)
+        fails = "\n".join(lines(r.stdout, "FAIL"))
+        self.assertEqual(r.returncode, 1)
+        for expect in ("skills-only term(s)", "Cerner", "led, never managed", "'EPIC'",
+                       "'Objective' section", "lost: ['14%']"):
+            self.assertIn(expect, fails)
+
+    def test_pdftitle_must_match_heading(self):
+        tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "v.tex")
+        src = read(tex).replace("--- Senior Full-Stack", "--- Staff Full-Stack")
+        write(tex, src)
+        r = self.gate(tex)
+        self.assertTrue(any("pdftitle" in l for l in lines(r.stdout, "FAIL")))
+
+    def test_own_layout_lists_unrun_checks_and_still_gates(self):
+        base = self.copy(os.path.join(FIXTURES, "jake_style.tex"), "Lee_Park_Resume.tex")
+        run("init_profile.py", "--resume", base, home=self.home)
+        self.set_config(skills_only=["Klaviyo"])
+        var = os.path.join(self.tmp, "Lee_Park_resume.tex")
+        src = read(base).replace("series in HubSpot", "series in Klaviyo")
+        write(var, src)
+        r = self.gate(var, "--base", base)
+        self.assertTrue(any("NOT CHECKED in this layout" in l for l in lines(r.stdout, "WARN")))
+        self.assertTrue(any("Klaviyo" in l for l in lines(r.stdout, "FAIL")))
+
+    def test_worked_example_passes_with_its_open_ask(self):
+        ex = os.path.join(self.tmp, "example")
+        shutil.copytree(os.path.join(ROOT, "examples", "ledgerly-senior-ae"), ex)
+        r = run("check_variant.py", "Sam_Okafor_resume.tex", "--base",
+                os.path.join(TEMPLATES, "Sales_Example_Resume.tex"), "--keywords", "keywords.txt",
+                home=self.home, cwd=ex)
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:])
+        self.assertTrue(any("open asks" in l and "$100K" in l for l in lines(r.stdout, "WARN")))
+        self.assertTrue(any(re.search(r"10/10 JD keywords extract", l) for l in lines(r.stdout, "PASS")))
+
+
+class TestApplicationForm(unittest.TestCase):
+    """classify() only: no network."""
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("check_application",
+                                                      os.path.join(SCRIPTS, "check_application.py"))
+        cls.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.mod)
+
+    def test_classify(self):
+        res = self.mod.classify([
+            {"label": "Cover Letter", "required": False, "long": False},
+            {"label": "Why do you want to work here?", "required": True, "long": True},
+            {"label": "Will you require visa sponsorship?", "required": True, "long": False,
+             "choice": True, "custom": True},
+            {"label": "LinkedIn Profile", "required": False, "long": False},
+        ])
+        self.assertEqual(res["cover_letter"], "optional")
+        self.assertEqual([q["label"] for q in res["written_questions"]], ["Why do you want to work here?"])
+        self.assertEqual([q["label"] for q in res["by_hand"]], ["Will you require visa sponsorship?"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,8 +1,14 @@
 # `resume-tailor` — Truth-Preserving LaTeX Resume Tailoring Skill for AI Coding Agents
 
+[![tests](https://github.com/AdnapEngineering/resume-tailor/actions/workflows/test.yml/badge.svg)](https://github.com/AdnapEngineering/resume-tailor/actions/workflows/test.yml)
+
 An agent skill for Claude Code and OpenAI Codex that produces an ATS-parseable, company-specific LaTeX resume variant from a job posting—re-pointing the title block, tagline, and summary, re-ordering and selectively re-framing bullets, compiling to PDF, and verifying the result through a deterministic mechanical gate (`check_variant.py`).
 
 It works for any career: software, nursing, sales, finance, marketing, operations, design, teaching, research. Nothing in the skill assumes a field; your own resume and answers set every rule.
+
+![A base resume next to the version tailored for a fictional posting](examples/before-after.png)
+
+*A real run on a fictional sales posting: retitled, finance-first, bullets re-ordered, every number unchanged, and a requirement the resume can't prove raised as a question instead of written in. See the [worked example](examples/).*
 
 **Bring the resume you have.** Setup reads Word, PDF, Markdown, plain text, or any LaTeX layout. Tailored versions are built in LaTeX: keep your own LaTeX layout, have your agent recreate your current look in LaTeX, or use the bundled template (which gets every mechanical check).
 
@@ -21,7 +27,7 @@ Most AI resume tailoring fails in four predictable ways:
 - **Explicit Gap Triage:** Requirements are triaged into **Placed** (backed by verified evidence), **Ask** (plausibly part of a project in the bank, surfaced as a direct question to you), or **Gap** (recorded as `# gap: <keyword>` in `keywords.txt`, never stretched into a fake bullet).
 - **Approval Gate Before File Writes:** In normal single-posting mode, the agent proposes an exact `old → new` diff grouped by section plus a coverage report and waits for your approval before touching a `.tex` file.
 - **Mechanical Verification (`scripts/check_variant.py`):** Compiles the `.tex` twice with `pdflatex` and runs hard gates on page count, single-line tagline no-wrap, page-1 bullet breaks, ATS text-layer extraction (`pdftotext`), placed keywords, sentence shape, AI-cliché banlist, metric survival against the base resume, `pdftitle` metadata matching the visible role heading, and the scope lists in your config (`skills_only`, `off_surface`, `do_not_write`, `forbidden_sections`).
-- **Application-Form Check (`scripts/check_application.py`):** After the gate passes, reads the posting's application form from the public Greenhouse, Lever, or Ashby endpoint (resolving LinkedIn links to the company's own board by title) and reports whether it has a cover letter field, which written questions need prose, and which required questions must be answered by hand. When there is a letter field or written question, the skill chains a `cover-letter-generator` skill if you have one.
+- **Application-Form Check (`scripts/check_application.py`):** After the gate passes, reads the posting's application form from the public Greenhouse, Lever, or Ashby endpoint (resolving LinkedIn links to the company's own board by title) and reports whether it has a cover letter field, which written questions need prose, and which required questions must be answered by hand. You find out what the application wants before you hit submit.
 
 ---
 
@@ -40,6 +46,26 @@ So you can fork the repo, `git pull` updates, or open pull requests without ever
 
 ---
 
+## Updating
+
+```bash
+cd resume-tailor && git pull
+```
+
+Your profile folder is outside the repo, so an update never touches your evidence bank, config, or application history, and never conflicts with them. If an update adds a config key, the built-in default applies until you set it.
+
+---
+
+## What leaves your machine
+
+- **The job posting** you give it is fetched from its URL (or you paste the text).
+- **The application form** is read from the job board's public API (Greenhouse, Lever, Ashby) by `check_application.py`. Nothing is submitted, and no personal data is sent.
+- **Your resume, evidence bank and config** stay in local files. What your agent itself sends to its model provider (Anthropic for Claude Code, OpenAI for Codex) follows that agent's own terms, as with any file it reads.
+
+The skill also refuses to invent: every line on a tailored resume has to trace to your evidence bank, and requirements you don't meet are reported as gaps, never written in.
+
+---
+
 ## Repository Structure
 
 ```text
@@ -47,8 +73,12 @@ resume-tailor/
 ├── README.md                          # Overview, prerequisites, and quickstart
 ├── HOW_TO_CUSTOMIZE.md                # Setting up your profile, with examples per career
 ├── LICENSE                            # MIT License
-├── templates/
-│   └── Candidate_Name_Resume.tex      # Optional ATS-verified LaTeX layout (software-engineer example content)
+├── templates/                         # Optional ATS-verified LaTeX layout, three sample careers
+│   ├── Candidate_Name_Resume.tex      #   software engineer
+│   ├── Nurse_Example_Resume.tex       #   critical-care nurse
+│   └── Sales_Example_Resume.tex       #   account executive
+├── examples/                          # A full worked run: posting, proposal, tailored PDF, gate output
+├── tests/                             # End-to-end tests (python3 -m unittest discover -s tests)
 └── resume-tailor/                     # The skill folder (symlink into your agent's skills folder)
     ├── SKILL.md                       # Main skill workflow, first-run setup, and non-negotiable rules
     ├── config.example.json            # Reference copy of the config keys (your real one is in the profile)
@@ -69,7 +99,16 @@ resume-tailor/
 ## Prerequisites
 
 - **Python 3.10+** (standard library only; no third-party Python packages required)
-- **LaTeX (`pdflatex`)** and **Poppler utilities (`pdfinfo`, `pdftotext`)**:
+- **LaTeX (`pdflatex`)** and **Poppler utilities (`pdfinfo`, `pdftotext`)**.
+
+  **Lightest option: [TinyTeX](https://yihui.org/tinytex/)** (well under 1 GB, no admin rights needed). Install it, then add the packages the bundled templates use:
+  ```bash
+  curl -sL "https://yihui.org/tinytex/install-bin-unix.sh" | sh      # macOS / Linux (Windows: see the TinyTeX site)
+  tlmgr install titlesec enumitem needspace eso-pic fancyhdr microtype psnfss charter
+  ```
+  If your own resume loads other packages, `check_variant.py --check-setup` names any that are missing, with the `tlmgr install` line to fix it.
+
+  **Or a full distribution plus Poppler:**
   - **Ubuntu / Debian (or WSL):**
     ```bash
     sudo apt-get install texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended poppler-utils
@@ -159,6 +198,18 @@ It checks:
 | **`spelling`** | Hard FAIL | Brand and tool names match owner casing (`GitHub`, `TypeScript`, `LinkedIn`…), plus any you add under `misspelled`. |
 | **`evidence`** | Hard FAIL / WARN | Every figure in the base `.tex` (percentages, dollar amounts, counts, team sizes, durations) survives unrounded in the variant; any new figure not in the base or your evidence bank triggers a WARN. |
 | **`layout`** | WARN | In a LaTeX layout other than the bundled template, lists the checks that couldn't run (the two marked *template layout* above) so nothing passes silently. |
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome. Run the tests before opening a PR:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+They use a throwaway profile folder, need only the standard library, and skip the LaTeX-compiling tests if `pdflatex` isn't installed (CI runs them all). **The repo is public:** keep real names, employers and resume text out of issues, fixtures and examples.
 
 ---
 

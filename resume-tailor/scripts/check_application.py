@@ -318,7 +318,7 @@ def main():
     for q in res["by_hand"]:
         print(f"  - {q['label'][:160]}")
     needs = res["cover_letter"] != "none" or bool(res["written_questions"])
-    print(f"CHAIN COVER LETTER SKILL: {'yes' if needs else 'no'}")
+    print(f"NEEDS WRITING: {'yes (cover letter or written answers)' if needs else 'no'}")
     if a.save and folder:
         (folder / "application_form.json").write_text(json.dumps(res, indent=2) + "\n")
         print(f"saved {folder / 'application_form.json'}")

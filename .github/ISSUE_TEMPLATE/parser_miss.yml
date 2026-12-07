@@ -1,0 +1,32 @@
+name: Setup misread my resume
+description: init_profile.py split employers, roles, dates or bullets wrong, or found none
+labels: [parser]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This repo is public.** Anonymize the snippet below: keep its layout (headings, bullet markers, line breaks, LaTeX commands) and replace the words with placeholders such as `Company A`, `Role B`, `Did X, improving Y 10%`.
+  - type: dropdown
+    id: format
+    attributes:
+      label: Resume format
+      options: [LaTeX (bundled template), LaTeX (other layout), Word .docx, PDF, Markdown, Plain text]
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Anonymized snippet of one job entry, as it appears in your file
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: What setup produced for it (from evidence-bank.md), also anonymized
+      render: text
+  - type: input
+    id: template
+    attributes:
+      label: If LaTeX, the template or class it's based on
+      placeholder: "Jake's Resume / moderncv / Awesome-CV / custom"
