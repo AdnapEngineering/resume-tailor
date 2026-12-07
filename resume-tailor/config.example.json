@@ -98,5 +98,6 @@
   "noun_opening_allowlist": [
     "Sole technical owner"
   ],
-  "excluded_companies": []
+  "excluded_companies": [],
+  "forbidden_sections": []
 }
