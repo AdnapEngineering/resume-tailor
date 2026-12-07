@@ -53,7 +53,8 @@ before anything else.
   `references/recent-applications.example.md`: filled-in examples of the two
   profile files, for reference only. Never treat them as the user's facts.
 - `references/fetching.md`: what to do when a posting won't load.
-- `scripts/init_profile.py`: drafts the profile from the user's base `.tex`.
+- `scripts/init_profile.py`: drafts the profile from the user's resume in
+  any format (LaTeX, `.docx`, PDF, Markdown, text).
 - `scripts/check_variant.py`: the mechanical gates (step 8) and
   `--check-setup`.
 - `scripts/check_application.py`: reads the posting's application form
@@ -94,20 +95,27 @@ moving on.
    A missing `pdflatex`, `pdfinfo` or `pdftotext` gets the install line for
    the user's OS from the README; don't install system packages without
    asking.
-2. **A LaTeX base resume.** If the user has none, offer to convert theirs
-   (PDF, Word, Markdown or pasted text) into
-   `<output_dir>/<First_Last>_Resume.tex`, following the macros and layout
-   of `templates/Candidate_Name_Resume.tex` in the repo checkout, one
-   level above this skill folder (`\sectionhead`,
-   `\company`, `\roleline`, `\item` bullets, the `tabularx` skills table).
-   The template is a software-engineer example; keep its macros and replace
-   its content, section names included, with the user's own. Copy facts
-   exactly as given: no new claims, no re-rounded numbers. Compile it and
-   show the PDF before going on.
-3. **Draft the profile.** Run
-   `python3 <skill>/scripts/init_profile.py --resume <base .tex>`. It writes
+2. **Draft the profile from whatever resume they have.** Run
+   `python3 <skill>/scripts/init_profile.py --resume <file>`. It reads any
+   LaTeX layout, Word `.docx`, PDF, Markdown or plain text, and writes
    `config.json`, `evidence-bank.md` and `recent-applications.md` to the
-   profile folder and never overwrites without `--force`.
+   profile folder (never overwriting without `--force`). Read the drafted
+   bank back to the user: the any-format reader is a heuristic, so fix any
+   employer, role or bullet it split wrong. If it found no bullets, draft
+   the bank with the user from the resume text instead.
+3. **A LaTeX base resume.** Tailoring edits and gates a `.tex` file.
+   - **Already LaTeX, in their own layout:** keep it. Don't convert a
+     working resume to the template. See "Your own layout" below for what
+     changes.
+   - **Not LaTeX:** offer two options. (A) Recreate their current look in
+     LaTeX, as close as practical. (B) Use `templates/Candidate_Name_Resume.tex`
+     from the repo checkout (one level above this skill folder): it gets
+     every mechanical check. The template is a software-engineer example;
+     keep its macros and replace all its content, section names included.
+   Either way, copy facts exactly as given: no new claims, no re-rounded
+   numbers. Save it as `<output_dir>/<First_Last>_Resume.tex`, compile it,
+   show the PDF, then rerun `init_profile.py --resume <that .tex>`: it fills
+   in `base_resume` and keeps the evidence bank.
 4. **Interview for the evidence bank.** This is the step that keeps every
    later variant honest, so don't skip it. Go one employer at a time, a few
    bullets per message. For each bullet ask: what part was the user's own
@@ -125,6 +133,26 @@ moving on.
    `python3 <skill>/scripts/check_variant.py <base .tex>`. A FAIL on the
    base is a base-resume or config problem: show it and fix it with the
    user before tailoring anything.
+
+### Your own layout
+
+The bundled template's macros (`\sectionhead` with a three-part tagline
+under it, `\company`, `\roleline`, the `tabularx` skills table) give the
+gate fixed places to look. Any other LaTeX layout works too, with these
+differences:
+- Bullets are found from `\item` or any command the preamble defines around
+  `\item` (e.g. `\resumeItem`), and the summary from a Summary / Profile /
+  About section. Shape, banlist, scope lists, metrics, keywords, page count
+  and the ATS text layer are all checked as usual.
+- The one-line sub-heading and pdftitle-vs-heading checks need
+  `\sectionhead`; in other layouts the gate lists them under
+  `NOT CHECKED in this layout`. Check those by eye in the PDF and say so in
+  the handoff.
+- Map the workflow's terms onto the layout: "title block" is whatever line
+  under the name states the target role (add one if the user agrees),
+  "tagline" is optional, and "content slots" are the text inside the
+  layout's own commands. The preamble and command definitions stay
+  untouched, exactly as with the template.
 
 The interview can stop partway. Note which employers are done, and resume
 there next time. `--check-setup` counts the remaining TODOs.
@@ -203,7 +231,8 @@ nothing gets written to a file before the user approves. Format it as
 `old → new`, grouped by section, with a one-line reason for each change:
 
 - **Title block and tagline.** The `\sectionhead{...}` role line and the
-  sub-heading under it. Retitle to the posting's own role language where
+  sub-heading under it (in another layout, the role line under the name and
+  any tagline it has). Retitle to the posting's own role language where
   that's honest. This is the single highest-leverage edit.
   - **Level.** The title matches the posting's level. A mid-level posting
     (no "Senior", "Lead" or "Principal" in its title) never gets that word
@@ -313,8 +342,9 @@ touch the font, margins, `\linespread`, or manual `\vspace`. The preamble's
 `\hyphenation{...}` list and `\emergencystretch` stop long names from
 breaking across lines, which splits keywords in ATS text. If a variant adds
 a name that hyphenates, add it to that list. Block spacing comes from the
-`\company` / `\roleline` / `\scopeline` macros. Don't touch the preamble,
-macros, or layout. Only the content slots change.
+layout's own commands (`\company` / `\roleline` / `\scopeline` in the
+template). Don't touch the preamble, macros, or layout. Only the content
+slots change.
 
 **9. Deliver.** If the files already sit in the local folder, say where they
 are. Otherwise send the PDF first, then the `.tex`. Open the handoff with
