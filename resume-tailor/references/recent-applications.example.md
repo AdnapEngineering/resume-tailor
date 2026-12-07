@@ -1,9 +1,6 @@
 <!--
-  An index of applications already built, so a new req can start from the
-  closest sibling instead of from the base resume alone.
-  If mirrored across resume-tailor/references/ and cover-letter-generator/references/,
-  confirm both copies match with:
-    python3 resume-tailor/scripts/check_variant.py --mirror ~/.claude/skills
+WORKED EXAMPLE. Your own index lives in ~/.config/resume-tailor/recent-applications.md
+(created empty by scripts/init_profile.py); add an entry each time you apply.
 -->
 
 # Recent applications: prior materials to reuse
@@ -19,7 +16,7 @@ after this was written. Open the `.tex` before reusing a line. The evidence
 bank still sets the ceiling on every claim. A sent variant is proof that
 wording was approved for *that* posting, not that it's true at a looser
 reading. Check any reused line against the current evidence bank;
-`check_variant.py` fails retired forms in `DO_NOT_WRITE`.
+`check_variant.py` fails retired forms listed in `do_not_write` in your config.
 
 **To find a sibling, read the two tables below and then only that
 company's entry (grep its heading); don't read the whole file.**
