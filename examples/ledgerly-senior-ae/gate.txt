@@ -1,0 +1,32 @@
+$ python3 ../../resume-tailor/scripts/check_variant.py Sam_Okafor_resume.tex --base ../../templates/Sales_Example_Resume.tex --keywords keywords.txt
+
+
+--- extracted header (eyeball the centered blocks) ---
+                                               Sam Okafor
+    Denver, CO · Open to remote | 555-016-3391 | sam.okafor@example.com | linkedin.com/in/sam-okafor-example
+
+
+                        Senior Account Executive, Finance & Operations SaaS
+        B2B SaaS Sales (Salesforce · MEDDICC) | Selling to Finance Leaders | Pipeline Generation
+Account executive with 7 years of B2B SaaS sales, including 4 years selling workflow software to mid-market finance
+and operations teams. Closed $4.2M in new ARR in 2025 at 130% of quota, and lifted gross retention from 84% to
+92% with a renewal playbook adopted by the team. Ran full-cycle deals from first call through security review and
+contract, multi-threading from finance to IT and averaging a 58-day sales cycle.
+
+                                                  Skills & Tools
+Methodology MEDDICC, Challenger, value selling, account planning
+      Sales Full-cycle selling, discovery, multi-threading, mutual action plans, negotiation, forecasting, renewals and
+
+--- gates ---
+[PASS] render: no unescaped % after a figure
+[PASS] render: 1 page(s) (limit 2)
+[PASS] ats: date ranges use ASCII hyphens
+[PASS] ats: no garbled glyphs in text layer
+[PASS] no-wrap: sub-heading renders as 1 line
+[PASS] metadata: pdftitle matches the role heading
+[PASS] ats: 10/10 JD keywords extract; declared gaps (not placed): ['NetSuite']
+[WARN] ats: open asks (possibly real, unrecorded; resolve before sending): ['deals over $100K ACV']
+[PASS] shape: banlist clean
+[PASS] evidence: 9/9 base metrics present
+
+RESULT: PASS

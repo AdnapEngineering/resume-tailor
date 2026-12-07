@@ -158,6 +158,36 @@ def compile_word_list_regex(words):
     return re.compile(rf"\b({escaped})\b", re.I)
 
 
+# .sty name -> TeX Live package that ships it, where they differ (for tlmgr)
+TLMGR_NAME = {"graphicx": "graphics", "tabularx": "tools", "calc": "tools", "array": "tools",
+              "charter": "psnfss", "mathptmx": "psnfss", "helvet": "psnfss", "palatino": "psnfss"}
+BUILTIN_STY = {"fontenc", "inputenc", "luainputenc"}
+
+
+def check_latex_packages(tex):
+    """Every \\usepackage the resume loads must be installed: the most common
+    first-run failure, and pdflatex's own error for it is hard to read."""
+    if not shutil.which("kpsewhich"):
+        return
+    names = []
+    for group in re.findall(r"^[^%\n]*\\usepackage(?:\[[^\]]*\])?\{([^}]*)\}", tex, re.M):
+        names += [n.strip() for n in group.split(",") if n.strip()]
+    missing = []
+    for n in dict.fromkeys(names):
+        if n in BUILTIN_STY:
+            continue
+        r = subprocess.run(["kpsewhich", n + ".sty"], capture_output=True, text=True)
+        if not r.stdout.strip():
+            missing.append(n)
+    if missing:
+        pkgs = " ".join(dict.fromkeys(TLMGR_NAME.get(n, n) for n in missing))
+        record("FAIL", "setup", f"LaTeX package(s) not installed: {', '.join(missing)}. "
+                                f"TinyTeX/TeX Live: tlmgr install {pkgs} (MiKTeX installs them on first compile; "
+                                f"Debian/Ubuntu: texlive-latex-extra texlive-fonts-recommended)")
+    else:
+        record("PASS", "setup", f"all {len(set(names))} LaTeX packages the base resume loads are installed")
+
+
 def check_setup(cfg):
     print("=== resume-tailor setup check ===")
     print(f"profile folder: {profile_dir()}")
@@ -176,12 +206,14 @@ def check_setup(cfg):
         record(
             "PASS" if found else "FAIL",
             "setup",
-            f"{tool}: {found}" if found else f"{tool} not found on PATH (install a TeX distribution and poppler)",
+            f"{tool}: {found}" if found else f"{tool} not found on PATH (see README Prerequisites: "
+                                             "TinyTeX is the lightest TeX install; pdfinfo/pdftotext come with poppler)",
         )
 
     base = os.path.expanduser(cfg.get("base_resume") or "")
     if base and os.path.exists(base):
         record("PASS", "setup", f"base_resume found: {base}")
+        check_latex_packages(open(base, encoding="utf-8").read())
     else:
         record("FAIL", "setup", f"base_resume not found at '{base}' (set base_resume in config.json)")
 
@@ -433,7 +465,7 @@ def main():
     tag_raw = ""
     m = re.search(r"\\sectionhead\{([^}]*)\}", body)
     if m:
-        role = plain(m.group(1)).strip()
+        role = plain(m.group(1)).replace("\\&", "&").strip()
         idx = next((i for i, l in enumerate(lines) if role and role in l), None)
         if idx is None:
             record(

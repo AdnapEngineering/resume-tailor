@@ -1,0 +1,35 @@
+name: Bug report
+description: A script errors out, a gate result looks wrong, or the skill misbehaves
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This repo is public.** Remove your name, email, phone, employers and any resume text you don't want published before posting. Replace them with placeholders like `Company A`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Output of `python3 resume-tailor/scripts/check_variant.py --check-setup`
+      description: Paths include your home folder; edit them if you like.
+      render: text
+  - type: textarea
+    id: output
+    attributes:
+      label: The command you ran and its full output
+      render: text
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      placeholder: "Claude Code 2.x / Codex CLI 0.x / other"
+  - type: input
+    id: os
+    attributes:
+      label: OS and TeX distribution
+      placeholder: "macOS 15 + TinyTeX / Ubuntu 24.04 + texlive / Windows 11 + MiKTeX"
