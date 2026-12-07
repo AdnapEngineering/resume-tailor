@@ -1,8 +1,8 @@
 <!--
-CUSTOMIZE THIS FILE WITH YOUR OWN VERIFIED CLAIMS AND SCOPE CEILINGS.
-If you also use a cover-letter skill, you can mirror this file in both skills
-and verify they stay in sync with:
-  python3 resume-tailor/scripts/check_variant.py --mirror ~/.claude/skills
+WORKED EXAMPLE (a fictional software engineer). Your own evidence bank lives in
+~/.config/resume-tailor/evidence-bank.md, drafted from your resume by
+scripts/init_profile.py. Use this file to see what a filled-in entry looks like:
+the same Claim / Ceiling / Do-not-write shape works for any career.
 -->
 # Evidence bank — verified claims and their locked attribution
 
@@ -106,9 +106,9 @@ Quoted phrasings are ceilings.
 <!-- CUSTOMIZE: Categorize every technology into one of three tiers:
 1. Verified production surface (can appear in summary, bullets, and skills table)
 2. Skills-list-only (light exposure, scripting, or personal projects — listed in
-   SKILLS_ONLY in check_variant.py so they never creep into work bullets)
-3. Off-surface (technologies you have NOT used — listed in OFF_SURFACE in
-   check_variant.py so the gate fails if an LLM hallucinates them onto your resume)
+   skills_only in your config.json so they never creep into work bullets)
+3. Off-surface (technologies you have NOT used — listed in off_surface in
+   your config.json so the gate fails if an LLM hallucinates them onto your resume)
 -->
 
 **Total experience:** `[X]` years total (`[Y]` years at Company A, `[Z]` years
@@ -121,11 +121,11 @@ at Company B).
 - **Testing & Observability:** Jest, Playwright, React Testing Library, GitLab CI, LaunchDarkly, Mixpanel, Segment, Datadog (RUM, tracing, dashboards), Splunk, PagerDuty.
 - **AI & Tooling:** Claude Code, GitHub Copilot, MCP tooling, agent skill authoring.
 
-### 2. Skills-list-only (`SKILLS_ONLY` in `check_variant.py` — never in bullets or summary)
+### 2. Skills-list-only (`skills_only` in `config.json` — never in bullets or summary)
 - `Python (scripting)` — always include `(scripting)` qualifier
 - `Cypress`, `Storybook`, `Docker`, `GitHub Actions`, `Astro`, `Tailwind`, `design tokens`, `SCSS`, `Git`, `Jira`, `Confluence`, `Linux`, `Kafka (personal projects)`
 
-### 3. Off-surface (`OFF_SURFACE` in `check_variant.py` — never anywhere on the page)
+### 3. Off-surface (`off_surface` in `config.json` — never anywhere on the page)
 - `Vite`, `Vitest`, `Redux`, `Kubernetes`, `React Native`, `Flutter`, `Golang`, `NestJS`, `Spring Boot`, `Sentry`, `TanStack`, `Zustand`, `Turborepo`, `esbuild`, `Rollup`, `NVDA`, `JAWS`, `Section 508`, `VPAT`, `WCAG 2.x` (no formal conformance level claimed), `MUI`, `Material UI`, `Shopify`, `Relay`.
 
 ---

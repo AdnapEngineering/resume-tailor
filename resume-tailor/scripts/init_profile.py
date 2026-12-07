@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Bootstrap your customized resume-tailor config.json and evidence-bank.md from your base .tex resume.
+"""Set up your resume-tailor profile from your base .tex resume.
 
 Usage:
   python3 resume-tailor/scripts/init_profile.py --resume ~/Documents/resumes/Your_Name_Resume.tex
 
-What it does:
-  1. Parses your base .tex resume to extract your tagline parts, summary,
-     Technical Proficiencies rows, companies/roles/dates, bullets, and metrics.
-  2. Writes resume-tailor/config.json with your base_resume path, output_dir,
-     variant_filename, and pre-populated skills_only / tagline_parts lists
-     (Detecting which skills appear ONLY in your skills table vs. in your bullets).
-  3. Optionally writes a pre-filled draft of resume-tailor/references/evidence-bank.md
-     with every company, role, bullet, metric, and stack list from your resume so you
-     only need to fill in your scope notes ("Ceiling" / "Do not write").
+Writes three files to your profile folder (~/.config/resume-tailor/, or
+$RESUME_TAILOR_HOME), outside the skill folder so they're never committed with
+the repo:
+  config.json              your base resume path, variant filename, page limit,
+                           tagline parts, and empty scope lists for you to fill
+                           (skills that appear only in your skills table are
+                           listed under "_suggested_skills_only" for review)
+  evidence-bank.md         every company, role and bullet from your resume, each
+                           with TODO notes for its Ceiling and Do-not-write lines
+  recent-applications.md   an empty index of applications you've sent
+
+Existing files are kept unless you pass --force.
+Works for any career: nothing here assumes software engineering.
 """
 import argparse
 import json
@@ -21,6 +25,10 @@ import re
 import sys
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def profile_dir():
+    return os.path.expanduser(os.environ.get("RESUME_TAILOR_HOME") or "~/.config/resume-tailor")
 
 
 def strip_comments(tex):
@@ -43,7 +51,7 @@ def parse_resume(tex_path):
     # Tagline parts
     tagline_parts = []
     sec_m = re.search(r"\\sectionhead\{([^}]*)\}(.*?)(?:\\sectionhead\{|\n\s*\n)", body, re.S)
-    role_title = plain(sec_m.group(1)) if sec_m else "Software Engineer"
+    role_title = plain(sec_m.group(1)) if sec_m else ""
     if sec_m:
         bf = re.search(r"\\bfseries\s+(.*?)\}\\par", sec_m.group(2), re.S)
         if bf:
@@ -138,26 +146,32 @@ def build_evidence_bank_draft(parsed, tex_path):
         for label, text in comp["bullets"]:
             lines.append(f"**{label}**")
             lines.append(f"- **Claim:** {text}")
-            lines.append("- **Ceiling:** *(TODO: note the maximum honest verb/scope, e.g. 'owned frontend only' or 'solo-built end to end')*")
-            lines.append("- **Do not write:** *(TODO: note any overreach or internal codename to avoid)*")
+            lines.append("- **Ceiling:** *(TODO: the strongest honest verb and boundary, e.g. 'led the rollout, not the team', 'co-wrote with two analysts', 'my share of a team result')*")
+            lines.append("- **Do not write:** *(TODO: overreaches, inflated numbers, or internal names to avoid)*")
             lines.append("")
         lines.append("---")
         lines.append("")
 
     lines.extend([
-        "## Stack and years",
+        "## Skills and years",
         "",
-        "### 1. Verified stack from your Technical Proficiencies table",
+        "### 1. Verified skills from your skills section",
     ])
     for cat, items in parsed["skills_by_cat"]:
         lines.append(f"- **{cat}:** {items}")
     lines.extend([
         "",
         "### 2. Skills-list-only (`skills_only` in `config.json` — never in bullets or summary)",
-        "- *(Move light/scripting/personal-project tools here and into `skills_only` in `config.json`)*",
+        "- *(Skills you have only light or side-project exposure to: list them here and in `skills_only` in `config.json`)*",
         "",
         "### 3. Off-surface (`off_surface` in `config.json` — never anywhere on the page)",
-        "- *(List common JD technologies you have zero experience with in `off_surface` in `config.json`)*",
+        "- *(Tools, methods or credentials that postings in your field ask for and you don't have: list them in `off_surface` in `config.json`)*",
+        "",
+        "---",
+        "",
+        "## Company / industry exclusions",
+        "",
+        "- *(Employers or industries you won't apply to; mirror them in `excluded_companies` in `config.json`)*",
         "",
         "---",
         "",
@@ -180,11 +194,54 @@ def build_evidence_bank_draft(parsed, tex_path):
     return "\n".join(lines)
 
 
+RECENT_APPS = """# Recent applications: prior materials to reuse
+
+An index of applications you've sent, so a new posting can start from the
+closest sibling instead of from the base resume alone. Add an entry only once
+you've applied. The files in each folder are the source of truth, not this
+index, and the evidence bank still sets the ceiling on every reused line.
+
+**Entry template** (about six short lines):
+
+    ### <Company>: <posting title> (<field or industry>; <location notes>)
+    - **Folder / status:** `<Company>/`; tracker <URL> (<status>); letter or none
+    - **Title note:** only when choosing between titles or parts, and why
+    - **Thesis:** one sentence, plus any summary change
+    - **Order and rewrites:** bullet order; rewrites (reused or new); skills-row moves
+    - **Not adopted:** posting language left out because it would overclaim
+    - **Gaps:** coverage gaps, and any gap decision made
+
+## Find the closest sibling by role type
+
+| Role type | Closest prior applications |
+|---|---|
+
+## Title and sub-heading choices already made
+
+| Company | `\\sectionhead` title | Sub-heading |
+|---|---|---|
+
+---
+
+## Application entries (newest first)
+"""
+
+
+def write(path, text, force, label):
+    if os.path.exists(path) and not force:
+        print(f"  kept     {path} (already exists; --force overwrites)")
+        return False
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    print(f"  {label:<8} {path}")
+    return True
+
+
 def main():
-    ap = argparse.ArgumentParser(description="Bootstrap config.json and evidence-bank.md from your base .tex resume.")
+    ap = argparse.ArgumentParser(description="Set up your resume-tailor profile from your base .tex resume.")
     ap.add_argument("--resume", required=True, help="Path to your canonical base .tex resume")
-    ap.add_argument("--write-evidence-bank", action="store_true", help="Also generate a pre-populated references/evidence-bank.md from your resume bullets")
-    ap.add_argument("--force", action="store_true", help="Overwrite existing config.json / evidence-bank.md")
+    ap.add_argument("--write-evidence-bank", action="store_true", help=argparse.SUPPRESS)  # always on now
+    ap.add_argument("--force", action="store_true", help="Overwrite existing profile files")
     a = ap.parse_args()
 
     tex_path = os.path.abspath(os.path.expanduser(a.resume))
@@ -193,6 +250,10 @@ def main():
         sys.exit(1)
 
     parsed = parse_resume(tex_path)
+    if not parsed["companies"]:
+        print("Warning: found no \\company{...}{...} blocks. The skill expects the macros in "
+              "templates/Candidate_Name_Resume.tex; ask Claude to convert your resume to that layout.",
+              file=sys.stderr)
     out_dir, base_name = os.path.split(tex_path)
     # Convention: First_Last_Resume.tex -> First_Last_resume.tex for variants
     if base_name.endswith("_Resume.tex"):
@@ -202,44 +263,34 @@ def main():
 
     example_cfg_path = os.path.join(SKILL_DIR, "config.example.json")
     cfg = json.load(open(example_cfg_path, encoding="utf-8")) if os.path.exists(example_cfg_path) else {}
-    cfg.pop("_comment", None)
+    cfg = {k: v for k, v in cfg.items() if not k.startswith("_")}
     cfg["base_resume"] = tex_path
     cfg["output_dir"] = out_dir
     cfg["variant_filename"] = var_name
+    cfg["tagline_parts"] = [p for p in parsed["tagline_parts"] if p]
+    cfg["_suggested_skills_only"] = parsed["skills_only_detected"]
+    cfg["_note"] = ("Keys starting with _ are ignored. Move any _suggested_skills_only entry you only "
+                    "have light exposure to into skills_only; see HOW_TO_CUSTOMIZE.md for each list.")
 
-    # Merge any tagline parts from their base resume into tagline_parts
-    existing_parts = list(cfg.get("tagline_parts") or [])
-    for p in parsed["tagline_parts"]:
-        if p and p not in existing_parts:
-            existing_parts.insert(0, p)
-    cfg["tagline_parts"] = existing_parts
+    prof = profile_dir()
+    os.makedirs(prof, exist_ok=True)
+    print(f"Profile folder: {prof}")
+    write(os.path.join(prof, "config.json"), json.dumps(cfg, indent=2) + "\n", a.force, "wrote")
+    n_bullets = sum(len(c["bullets"]) for c in parsed["companies"])
+    write(os.path.join(prof, "evidence-bank.md"), build_evidence_bank_draft(parsed, tex_path),
+          a.force, "drafted")
+    write(os.path.join(prof, "recent-applications.md"), RECENT_APPS, a.force, "wrote")
 
-    cfg_out = os.path.join(SKILL_DIR, "config.json")
-    if os.path.exists(cfg_out) and not a.force:
-        print(f"Note: {cfg_out} already exists (pass --force to overwrite).")
-    else:
-        with open(cfg_out, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2)
-            f.write("\n")
-        print(f"✓ Wrote {cfg_out}")
-        print(f"  - base_resume:      {tex_path}")
-        print(f"  - variant_filename: {var_name}")
-        print(f"  - skills in table but not bullets (candidate skills_only): {parsed['skills_only_detected'][:10]}")
-
-    if a.write_evidence_bank:
-        bank_out = os.path.join(SKILL_DIR, "references", "evidence-bank.md")
-        if os.path.exists(bank_out) and not a.force:
-            print(f"Note: {bank_out} already exists (pass --force to overwrite).")
-        else:
-            draft = build_evidence_bank_draft(parsed, tex_path)
-            with open(bank_out, "w", encoding="utf-8") as f:
-                f.write(draft)
-            print(f"✓ Drafted {bank_out} from your resume's {sum(len(c['bullets']) for c in parsed['companies'])} bullets")
-
+    print(f"\nFound {len(parsed['companies'])} employer(s), {n_bullets} bullet(s), "
+          f"{len(cfg['tagline_parts'])} tagline part(s).")
+    if parsed["skills_only_detected"]:
+        print(f"Skills in your skills section but no bullet (review for skills_only): "
+              f"{', '.join(parsed['skills_only_detected'][:12])}")
     print("\nNext steps:")
-    print("  1. Review resume-tailor/config.json (edit skills_only, off_surface, and do_not_write)")
-    print("  2. Fill in the Ceiling / Do not write notes in resume-tailor/references/evidence-bank.md")
-    print("  3. Verify your setup: python3 resume-tailor/scripts/check_variant.py --check-setup")
+    print(f"  1. Fill in the Ceiling / Do not write notes in {os.path.join(prof, 'evidence-bank.md')}.")
+    print("     Easiest: ask Claude Code to \"interview me to fill in my resume-tailor evidence bank\".")
+    print(f"  2. Review the lists in {os.path.join(prof, 'config.json')} (skills_only, off_surface, do_not_write).")
+    print("  3. Check: python3 resume-tailor/scripts/check_variant.py --check-setup")
 
 
 if __name__ == "__main__":
