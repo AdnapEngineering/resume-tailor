@@ -1,0 +1,135 @@
+% Nurse_Example_Resume.tex — Example base resume (Registered Nurse, Critical Care); same layout as Candidate_Name_Resume.tex
+% Copy to ~/Documents/resumes/<First_Last>_Resume.tex and customize with your background.
+
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[hmargin=0.50in,top=1.0in,bottom=0.50in]{geometry}
+\setlength{\headheight}{32pt}
+\setlength{\headsep}{\dimexpr 0.2in + 1pt\relax}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+\usepackage{eso-pic}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{calc}
+\usepackage[colorlinks=true,urlcolor=linkblue,linkcolor=linkblue]{hyperref}
+\usepackage[T1]{fontenc}
+\usepackage{charter}
+\usepackage{microtype}
+\pdfgentounicode=1
+\emergencystretch=1.5em
+% Prevent tech keywords from hyphenating across line breaks (which splits them in ATS text extraction)
+\hyphenation{Epic CCRN CRRT Pyxis Alaris vasoactive readmissions orientation}
+
+\definecolor{gold}{HTML}{B7950B}
+\definecolor{linkblue}{HTML}{0563C1}
+\definecolor{rulegold}{HTML}{B7950B}
+
+\linespread{1.05}
+\setlength{\parindent}{0pt}
+\raggedbottom
+
+\hypersetup{
+	pdftitle={Jordan Ellis --- Registered Nurse, Critical Care},
+	pdfauthor={Jordan Ellis}
+}
+
+% ---------- Gold accent bars (top of every page) ----------
+\AddToShipoutPictureBG{%
+	\AtPageUpperLeft{%
+		\put(0,-17.28){\color{gold}\rule{\paperwidth}{0.24in}}%
+	}%
+}
+\newcommand{\goldbars}{}
+
+% ---------- Page style: bars on every page; name header on p.2+ ----------
+\fancypagestyle{firstpage}{%
+	\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
+	\fancyhead[C]{\goldbars}}
+\fancypagestyle{contpage}{%
+	\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
+	\fancyhead[C]{\goldbars\vspace*{0.4in}\parbox{\textwidth}{%
+			{\centering\fontsize{21pt}{25pt}\selectfont Jordan Ellis\par}\vspace{4pt}
+			{\noindent\small 555-014-7720 \,$\vert$\, \href{mailto:jordan.ellis@example.com}{jordan.ellis@example.com} \,$\vert$\, \href{https://www.linkedin.com/in/jordan-ellis-example/}{linkedin.com/in/jordan-ellis-example}\hfill Page \thepage\par}}}%
+}
+\pagestyle{contpage}
+
+% ---------- Centered section head with side rules ----------
+\newcommand{\sectionhead}[1]{%
+	\par\vspace{12pt}%
+	\noindent\makebox[\textwidth]{%
+		\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}\hfill
+		{\color{black}\fontsize{13pt}{15pt}\selectfont\bfseries #1}\hfill
+		\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}}%
+	\par\vspace{6pt}}
+
+% ---------- Role header ----------
+% \company{NAME}{Location}   \roleline{Title}{extra}{dates}
+% dates take a single ASCII hyphen (08/2023 - 06/2026): `--` renders as an en-dash that ATS imports drop
+\newcommand{\company}[2]{\par\needspace{6\baselineskip}\vspace{8pt}{\MakeUppercase{#1} \,$\vert$\, #2}\par\vspace{2pt}}
+\newcommand{\roleline}[3]{{\textbf{#1}#2 \hfill #3}\par\vspace{2pt}}
+\newcommand{\scopeline}[1]{{\itshape #1}\par\vspace{1pt}}
+
+% ---------- Tight bullets ----------
+\setlist[itemize]{leftmargin=1.15em, itemsep=4pt, parsep=0pt, topsep=4pt, label=\textbullet}
+
+\newcommand{\til}{\textasciitilde}
+
+\begin{document}
+	\thispagestyle{firstpage}
+	\vspace*{\dimexpr -0.9in - 1pt\relax}
+
+	% ---------- Header ----------
+	\begin{center}
+		{\fontsize{21pt}{25pt}\selectfont Jordan Ellis}\\[3pt]
+		{\small Sacramento, CA \,$\vert$\, 555-014-7720 \,$\vert$\, \href{mailto:jordan.ellis@example.com}{jordan.ellis@example.com} \,$\vert$\, \href{https://www.linkedin.com/in/jordan-ellis-example/}{linkedin.com/in/jordan-ellis-example}}
+	\end{center}
+
+	\sectionhead{Registered Nurse, Critical Care}
+	\begingroup\centering
+	{\normalsize\bfseries Critical Care Nursing (CCRN \,$\cdot$\, Epic) \,$\vert$\, Patient Education \,$\vert$\, Quality Improvement}\par
+	\endgroup\vspace{2pt}
+
+	Critical care registered nurse with 8 years of experience in adult ICU and med-surg units, including 5 years in a 32-bed medical ICU at a Level I trauma center. Cut 30-day readmissions 14\% with a rebuilt discharge process, precepted 12 new-graduate nurses, and led the unit's Epic charting rollout. CCRN-certified and the unit's go-to resource for CRRT and ventilator management.
+
+	\sectionhead{Clinical Skills \& Certifications}
+	\begingroup\fontsize{10.5pt}{12pt}\selectfont
+	\renewcommand{\arraystretch}{1.15}
+	\noindent\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedleft\arraybackslash}p{\widthof{\bfseries Certifications}}@{\hspace{8pt}}>{\raggedright\arraybackslash}X@{}}
+		Critical Care & Ventilator management, CRRT, vasoactive titration, sepsis bundles, rapid response, post-cardiac-arrest care\\
+		Patient Care & Discharge planning, patient and family education, care coordination, wound care, fall and CLABSI prevention\\
+		Systems & Epic (charting, order sets, MAR), Pyxis, Alaris smart pumps\\
+		Certifications & RN (California, Washington), CCRN, BLS, ACLS, NIHSS\\
+		Languages & Spanish (conversational)\\
+	\end{tabularx}\par
+	\endgroup
+
+	\sectionhead{Professional Experience}
+
+	\company{Mercy General Hospital}{Sacramento, CA}
+	\roleline{Charge Nurse,}{ Medical ICU}{01/2022 - Present}
+	\roleline{Registered Nurse,}{ Medical ICU}{06/2019 - 01/2022}
+	\begin{itemize}
+		\item {\bfseries Discharge Process:} Rebuilt the ICU-to-floor discharge checklist with charge nurses and case management, cutting 30-day readmissions 14\% over 12 months (unit quality dashboard).
+		\item {\bfseries Charge Nurse:} Ran staffing and bed flow for 32 beds on 3 shifts a week, coordinating admissions with the ED and rapid response team.
+		\item {\bfseries Precepting:} Precepted 12 new-graduate nurses through the 12-week ICU orientation, all of whom completed it, and rewrote the CRRT competency checklist used in orientation.
+		\item {\bfseries Epic Rollout:} Led the unit's Epic charting go-live as super-user (hospital-wide rollout led by nursing informatics), training 60+ nurses and cutting late charting entries 30\% in the first quarter.
+		\item {\bfseries Infection Prevention:} Audited central-line bundle compliance weekly with the infection prevention team, and the unit went 400+ days without a CLABSI.
+	\end{itemize}
+
+	\company{St. Vincent Medical Center}{Seattle, WA}
+	\roleline{Staff Nurse,}{ Medical-Surgical}{06/2016 - 05/2019}
+	\begin{itemize}
+		\item Cared for 5-6 patients per shift on a 32-bed med-surg unit, and served on the unit practice council that standardized bedside shift report.
+		\item Taught a monthly diabetes self-management class for patients and families, with 90\% of attendees passing the teach-back check.
+	\end{itemize}
+
+	\sectionhead{Education}
+	\begingroup\centering
+	{\bfseries Bachelor of Science in Nursing} \,$\vert$\, University of Washington \,$\vert$\, Seattle, WA\par
+	\endgroup
+
+\end{document}

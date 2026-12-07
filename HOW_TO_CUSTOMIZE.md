@@ -38,7 +38,7 @@ Tailoring edits and checks a `.tex` file, so the skill needs one LaTeX version o
 - **Not using LaTeX yet?** Ask your agent to convert your resume, either recreating your current look or using the bundled template, which gets every check:
   > *"Convert my resume at ~/Downloads/resume.pdf to LaTeX at `~/Documents/resumes/Your_Name_Resume.tex`, keeping my current look."*
 
-  The template's sample content is a software engineer's, but its layout works for any field. Keep its macros (`\sectionhead`, `\company`, `\roleline`, `\item` bullets, the `tabularx` skills table) and rename the sections to suit you: "Technical Proficiencies" can become "Skills", "Clinical Skills", or "Tools & Certifications".
+  `templates/` has the same layout filled in for three careers (software engineer, critical-care nurse, account executive); start from whichever is closest. The layout works for any field. Keep its macros (`\sectionhead`, `\company`, `\roleline`, `\item` bullets, the `tabularx` skills table) and rename the sections to suit you: "Technical Proficiencies" can become "Skills", "Clinical Skills", or "Tools & Certifications".
 
 Then point your profile at it (your evidence bank is kept):
 

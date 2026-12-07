@@ -1,0 +1,12 @@
+Salesforce
+Gong
+MEDDICC
+multi-threading
+quota
+new ARR
+finance
+security review
+pipeline
+renewal
+# ask: deals over $100K ACV
+# gap: NetSuite
