@@ -14,7 +14,8 @@ Most AI resume tailoring fails in four predictable ways:
 - **Locked Evidence Bank (`references/evidence-bank.md`):** Every factual claim, metric, and attribution ceiling is recorded in one file. Nothing goes on the resume unless it traces to the evidence bank.
 - **Explicit Gap Triage:** Requirements are triaged into **Placed** (backed by verified evidence), **Ask** (plausibly part of a project in the bank, surfaced as a direct question to the user), or **Gap** (recorded as `# gap: <keyword>` in `keywords.txt`, never stretched into a fake bullet).
 - **Approval Gate Before File Writes:** In normal single-posting mode, the agent proposes an exact `old → new` diff grouped by section plus a coverage report and waits for your approval before touching a `.tex` file.
-- **Mechanical Verification (`scripts/check_variant.py`):** Compiles the `.tex` twice with `pdflatex` and runs hard gates on page count, single-line tagline no-wrap, page-1 bullet breaks, ATS text-layer extraction (`pdftotext`), placed keywords, sentence shape, AI-cliché banlist, metric survival against the base resume, and scope lists (`SKILLS_ONLY`, `OFF_SURFACE`, `DO_NOT_WRITE`).
+- **Mechanical Verification (`scripts/check_variant.py`):** Compiles the `.tex` twice with `pdflatex` and runs hard gates on page count, single-line tagline no-wrap, page-1 bullet breaks, ATS text-layer extraction (`pdftotext`), placed keywords, sentence shape, AI-cliché banlist, metric survival against the base resume, `pdftitle` metadata matching the visible role heading, and scope lists (`SKILLS_ONLY`, `OFF_SURFACE`, `DO_NOT_WRITE`, `forbidden_sections`).
+- **Application-Form Check (`scripts/check_application.py`):** After the gate passes, reads the posting's application form from the public Greenhouse, Lever, or Ashby endpoint (resolving LinkedIn links to the company's own board by title) and reports whether it has a cover letter field, which written questions need prose, and which required questions must be answered by hand. When there is a letter field or written question, the skill chains a `cover-letter-generator` skill if you have one.
 
 ---
 
@@ -38,6 +39,7 @@ resume-tailor/
     └── scripts/
         ├── init_profile.py            # Auto-generates config.json & evidence-bank.md from your base .tex
         ├── check_variant.py           # Mechanical compiler + ATS/scope/metric/shape verification gate
+        ├── check_application.py       # Reads the application form: cover letter field, written questions
         └── find_posting.py            # Optional lookup helper for local job-search-pipeline caches
 ```
 
