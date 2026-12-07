@@ -59,6 +59,7 @@ DEFAULT_CONFIG = {
     ],
     "noun_opening_allowlist": ["Solo backend owner"],
     "excluded_companies": [],
+    "forbidden_sections": [],
 }
 
 MISSPELLED = [
@@ -459,6 +460,22 @@ def main():
     else:
         record("WARN", "no-wrap", "no \\sectionhead{} found; check the sub-heading by eye")
 
+    # ---- PDF metadata title matches the visible role heading ----
+    # A variant that retitles the heading (e.g. drops "Senior" for a mid-level
+    # req) but keeps the base's pdftitle leaks the old title to an ATS.
+    pt = re.search(r"pdftitle=\{([^}]*)\}", strip_comments(src))
+    if m and pt:
+        heading = plain(m.group(1)).replace("\\&", "&").strip()
+        title = pt.group(1).replace("\\&", "&")
+        title = re.split(r"\s*(?:---|—)\s*", title)[-1].strip()
+        record(
+            "PASS" if title == heading else "FAIL",
+            "metadata",
+            "pdftitle matches the role heading"
+            if title == heading
+            else f"pdftitle role '{title}' != visible heading '{heading}' (update \\hypersetup pdftitle)",
+        )
+
     # ---- tagline parts & level alignment (SKILL.md step 6) ----
     if tag_raw:
         parts = [
@@ -483,6 +500,11 @@ def main():
             "scope",
             f"summary opens 'Senior' under a title without it: '{plain(m.group(1))}'",
         )
+
+    # ---- sections cut from the base (config forbidden_sections) ----
+    for sec in cfg.get("forbidden_sections") or []:
+        if any(re.match(rf"^\s*{re.escape(sec)}\s*$", l, re.I) for l in lines):
+            record("FAIL", "scope", f"'{sec}' section present (listed in forbidden_sections)")
 
     # ---- keywords ----
     if a.keywords:
