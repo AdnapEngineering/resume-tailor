@@ -1,10 +1,12 @@
-# `resume-tailor` — Truth-Preserving LaTeX Resume Tailoring Skill for Claude Code
+# `resume-tailor` — Truth-Preserving LaTeX Resume Tailoring Skill for AI Coding Agents
 
-A Claude Code skill that produces an ATS-parseable, company-specific LaTeX resume variant from a job posting—re-pointing the title block, tagline, and summary, re-ordering and selectively re-framing bullets, compiling to PDF, and verifying the result through a deterministic mechanical gate (`check_variant.py`).
+An agent skill for Claude Code and OpenAI Codex that produces an ATS-parseable, company-specific LaTeX resume variant from a job posting—re-pointing the title block, tagline, and summary, re-ordering and selectively re-framing bullets, compiling to PDF, and verifying the result through a deterministic mechanical gate (`check_variant.py`).
 
 It works for any career: software, nursing, sales, finance, marketing, operations, design, teaching, research. Nothing in the skill assumes a field; your own resume and answers set every rule.
 
-**Bring the resume you have.** Setup reads Word, PDF, Markdown, plain text, or any LaTeX layout. Tailored versions are built in LaTeX: keep your own LaTeX layout, have Claude recreate your current look in LaTeX, or use the bundled template (which gets every mechanical check).
+**Bring the resume you have.** Setup reads Word, PDF, Markdown, plain text, or any LaTeX layout. Tailored versions are built in LaTeX: keep your own LaTeX layout, have your agent recreate your current look in LaTeX, or use the bundled template (which gets every mechanical check).
+
+**Works with Claude Code and Codex.** It uses the shared `SKILL.md` skill format, and all the checking is plain Python scripts with no tie to either agent. It's developed and tested in Claude Code. Codex reads the same format; if you run it there and something behaves differently, please open an issue.
 
 ## Why This Skill Exists
 
@@ -47,7 +49,7 @@ resume-tailor/
 ├── LICENSE                            # MIT License
 ├── templates/
 │   └── Candidate_Name_Resume.tex      # Optional ATS-verified LaTeX layout (software-engineer example content)
-└── resume-tailor/                     # The Claude Code skill directory (symlink to ~/.claude/skills/)
+└── resume-tailor/                     # The skill folder (symlink into your agent's skills folder)
     ├── SKILL.md                       # Main skill workflow, first-run setup, and non-negotiable rules
     ├── config.example.json            # Reference copy of the config keys (your real one is in the profile)
     ├── references/
@@ -88,20 +90,32 @@ resume-tailor/
 
 ## Quickstart
 
-1. **Clone and install the skill:**
+1. **Clone the repo and link the skill into your agent's skills folder:**
    ```bash
    git clone https://github.com/AdnapEngineering/resume-tailor.git
    cd resume-tailor
-   mkdir -p ~/.claude/skills
-   ln -s "$(pwd)/resume-tailor" ~/.claude/skills/resume-tailor
-   ```
-   On Windows (PowerShell):
-   ```powershell
-   New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
-   New-Item -ItemType Junction -Path "$HOME\.claude\skills\resume-tailor" -Target "$PWD\resume-tailor"
    ```
 
-2. **Let Claude set you up.** Open Claude Code and say:
+   | Agent | Skills folder |
+   |---|---|
+   | Claude Code | `~/.claude/skills` |
+   | OpenAI Codex | `~/.agents/skills` (some Codex versions read `~/.codex/skills`; see the [Codex skills docs](https://developers.openai.com/codex/skills)) |
+
+   Linux / macOS / WSL, with `SKILLS` set to the folder above:
+   ```bash
+   SKILLS=~/.claude/skills        # or ~/.agents/skills for Codex
+   mkdir -p "$SKILLS"
+   ln -s "$(pwd)/resume-tailor" "$SKILLS/resume-tailor"
+   ```
+   Windows (PowerShell):
+   ```powershell
+   $Skills = "$HOME\.claude\skills"   # or "$HOME\.agents\skills" for Codex
+   New-Item -ItemType Directory -Force $Skills | Out-Null
+   New-Item -ItemType Junction -Path "$Skills\resume-tailor" -Target "$PWD\resume-tailor"
+   ```
+   Restart the agent if the skill doesn't show up.
+
+2. **Let your agent set you up.** Open Claude Code or Codex and say:
    > *"Set up resume-tailor for me. My current resume is at ~/Downloads/resume.pdf."*
 
    The skill's first-run flow checks your tools, drafts your profile from your resume in whatever format it's in, gets you a LaTeX version (keeping your own layout if you already use LaTeX), and then **interviews you one employer at a time** to record what was yours versus your team's, how each number was measured, and what it must never claim. You can stop partway and pick up later.
@@ -126,7 +140,7 @@ It reports missing tools, a missing config or base resume, and how many evidence
 When you (or the agent) run:
 
 ```bash
-python3 ~/.claude/skills/resume-tailor/scripts/check_variant.py \
+python3 resume-tailor/scripts/check_variant.py \
   ~/Documents/resumes/toApply/Acme/Your_Name_resume.tex \
   --base ~/Documents/resumes/Your_Name_Resume.tex \
   --keywords ~/Documents/resumes/toApply/Acme/keywords.txt

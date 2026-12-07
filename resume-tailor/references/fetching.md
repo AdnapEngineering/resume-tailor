@@ -2,9 +2,10 @@
 
 A failed fetch is not a missing posting. Before giving up, in order:
 
-1. **403 from WebFetch:** usually the site's firewall rejecting the
+1. **403 from your agent's web-fetch tool:** usually the site's firewall rejecting the
    client, not the page being gone. Check `<origin>/robots.txt`; if it
-   disallows the path for `*` or `Claude-User`, skip to step 3. Otherwise
+   disallows the path for `*` or your agent's user agent (e.g. `Claude-User`,
+   `ChatGPT-User`), skip to step 3. Otherwise
    retry with curl and browser headers into the scratchpad, then strip tags:
    ```bash
    curl -sSL --compressed --max-time 45 -o page.html -w "HTTP %{http_code}\n" \
