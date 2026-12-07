@@ -149,7 +149,17 @@ class TestInitProfile(Base):
         tex = self.copy(os.path.join(FIXTURES, "plain_article.tex"))
         subprocess.run(["pdflatex", "-interaction=nonstopmode", os.path.basename(tex)],
                        cwd=self.tmp, capture_output=True)
-        r = run("init_profile.py", "--resume", tex[:-4] + ".pdf", home=self.home)
+        pdf = tex[:-4] + ".pdf"
+        r = run("init_profile.py", "--resume", pdf, home=self.home)
+        raw = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True).stdout
+        self.assertIn("1 employer(s), 2 bullet(s)", r.stdout,
+                      f"pdftotext output was:\n{raw!r}")
+
+    def test_lone_bullet_glyph_lines(self):
+        txt = os.path.join(self.tmp, "r.txt")
+        write(txt, "Experience\nBrightline Software\nAccount Executive\n03/2021 - Present\n"
+                   "•\nClosed $4.2M in new ARR.\n\u2219\nBuilt a renewal playbook.\n")
+        r = run("init_profile.py", "--resume", txt, home=self.home)
         self.assertIn("1 employer(s), 2 bullet(s)", r.stdout)
 
     def test_text_first_then_tex_keeps_the_bank(self):
