@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Set up your resume-tailor profile from your base .tex resume.
+"""Set up your resume-tailor profile from your resume, in any format.
 
 Usage:
   python3 resume-tailor/scripts/init_profile.py --resume ~/Documents/resumes/Your_Name_Resume.tex
+
+Reads any LaTeX layout (the bundled template gives the most exact draft), Word
+.docx, PDF (needs pdftotext), Markdown or plain text. Tailoring itself edits a
+LaTeX file, so a non-LaTeX resume drafts the profile now and fills in
+base_resume when you rerun this with a .tex version.
 
 Writes three files to your profile folder (~/.config/resume-tailor/, or
 $RESUME_TAILOR_HOME), outside the skill folder so they're never committed with
@@ -127,6 +132,179 @@ def parse_resume(tex_path):
     }
 
 
+# ------------------------------------------------------------------ any format
+# The template's macros give exact fields. Every other resume (another LaTeX
+# layout, Word, PDF, Markdown, plain text) is turned into plain lines and read
+# by section headings and bullet markers. The result is a draft: the evidence
+# bank interview corrects anything the heuristics got wrong.
+
+SUMMARY_SEC = re.compile(r"^(?:professional |career |executive )?(?:summary|profile|about(?: me)?|overview|objective)$", re.I)
+EXPERIENCE_SEC = re.compile(
+    r"^(?:(?:professional|work|relevant|clinical|teaching|research|leadership|volunteer|industry)\s+)?"
+    r"(?:experience|employment(?: history)?|work history|career history|positions)$"
+    r"|^(?:projects|selected projects|leadership|volunteering|volunteer work)$", re.I)
+SKILLS_SEC = re.compile(
+    r"^(?:(?:technical|core|key|clinical|professional)\s+)?(?:skills|competencies|proficiencies|expertise)"
+    r"(?:\s*(?:&|and)\s*(?:tools|certifications|languages))?$|^tools(?: & technologies)?$", re.I)
+OTHER_SEC = re.compile(
+    r"^(?:education|certifications?|licenses?(?: (?:&|and) certifications)?|awards|honors|publications|"
+    r"languages|interests|references|training|affiliations|memberships|courses|coursework)$", re.I)
+LOCATION = re.compile(r"(?:[A-Z][\w.'-]*(?: [A-Z][\w.'-]*)*(?:, ?(?:[A-Z]{2}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)| [A-Z]{2})"
+                      r"(?: \((?:[Rr]emote|[Hh]ybrid)\))?|Remote|Hybrid)")
+BULLET = re.compile(r"^\s*(?:[-*•▪◦●■–·]|\d+[.)])\s+")
+DATE = re.compile(
+    r"(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(?:\d{1,2}/)?(?:19|20)\d\d"
+    r"\s*(?:-|–|—|to)\s*(?:(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?"
+    r"(?:\d{1,2}/)?(?:19|20)\d\d|present|current|now)", re.I)
+
+
+def latex_to_lines(raw):
+    """Any LaTeX layout -> plain lines: headings as '# X', bullets as '- X'."""
+    tex = strip_comments(raw)
+    m = re.search(r"\\begin\{document\}(.*)\\end\{document\}", tex, re.S)
+    body = m.group(1) if m else tex
+    bullets = []
+    for d in re.finditer(r"\\(?:re)?newcommand\*?\{?\\(\w+)\}?(?:\[\d\])?(?:\[[^\]]*\])?\{", tex):
+        depth, i = 1, d.end()
+        while i < len(tex) and depth:
+            depth += {"{": 1, "}": -1}.get(tex[i], 0)
+            i += 1
+        defn = tex[d.end():i]
+        if re.search(r"\\item\b", defn) and not re.search(r"tabular|\\textbf\{#", defn):
+            bullets.append(d.group(1))
+    for n in bullets:
+        body = re.sub(rf"\\{n}\b", "\n- ", body)
+    body = re.sub(r"\\\w*section\*?\{([^}]*)\}", r"\n# \1\n", body)
+    body = re.sub(r"\\item\b(?:\[[^\]]*\])?", "\n- ", body)
+    body = re.sub(r"\\\\(?:\[[^\]]*\])?|\\newline|\\par\b", "\n", body)
+    body = re.sub(r"\\hfill|&", " | ", body)
+    body = body.replace("\\%", "%").replace("\\&", "&").replace("\\$", "$").replace("--", "–")
+    body = re.sub(r"\\(?:begin|end)\{[^}]*\}(?:\{[^}]*\}|\[[^\]]*\])*", "\n", body)
+    body = re.sub(r"\\(?:vspace|hspace)\*?\{[^}]*\}", "", body)
+    body = re.sub(r"\}\s*\{", " | ", body)  # \resumeSubheading{Co}{City}{Title}{Dates}
+    body = re.sub(r"\\href\{[^}]*\}", "", body)
+    for _ in range(4):  # unwrap formatting commands, innermost first
+        body = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}\s*(?=\{)", r"\1 | ", body)
+        body = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}", r"\1", body)
+    body = re.sub(r"\\[a-zA-Z]+\*?", " ", body)
+    body = body.replace("{", "").replace("}", "").replace("~", " ")
+    return [" ".join(l.split()) for l in body.splitlines()]
+
+
+def docx_to_lines(path):
+    import zipfile
+    import html as _html
+    xml = zipfile.ZipFile(path).read("word/document.xml").decode("utf-8", "replace")
+    lines = []
+    for p in re.findall(r"<w:p[ >].*?</w:p>", xml, re.S):
+        text = "".join(_html.unescape(t) for t in re.findall(r"<w:t[^>]*>([^<]*)</w:t>", p))
+        if not text.strip():
+            continue
+        if "<w:numPr>" in p:
+            text = "- " + text
+        elif re.search(r'<w:pStyle w:val="(?:Heading|Title)', p):
+            text = "# " + text
+        lines.append(" ".join(text.split()))
+    return lines
+
+
+def pdf_to_lines(path):
+    import subprocess
+    r = subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        sys.exit(f"Error: pdftotext couldn't read {path}: {r.stderr.strip()}")
+    return [" ".join(l.split()) for l in r.stdout.splitlines()]
+
+
+def heading_of(line):
+    t = re.sub(r"^#+\s*", "", line).strip().strip(":").strip()
+    if line.startswith("#") or (t.isupper() and 2 < len(t) < 40 and not DATE.search(t)):
+        return t
+    if SUMMARY_SEC.match(t) or EXPERIENCE_SEC.match(t) or SKILLS_SEC.match(t) or OTHER_SEC.match(t):
+        return t
+    return None
+
+
+def parse_lines(lines):
+    """Plain resume lines -> the same shape parse_resume returns."""
+    sec, summary, companies, skills_by_cat = None, [], [], []
+    header, cur = [], None
+
+    def open_company():
+        nonlocal header, cur
+        text = re.sub(r"\*\*|__", "", " | ".join(header))
+        dm = DATE.search(text)
+        date = dm.group(0) if dm else ""
+        if dm:
+            text = text[:dm.start()] + " | " + text[dm.end():]
+        parts = [p.strip(" ,;()") for p in re.split(r"\s*\|\s*|\t|\s{2,}|\s+[—–]\s+", text)]
+        parts = [p for p in parts if p]
+        loc = next((p for p in parts if LOCATION.fullmatch(p)), "")
+        if not loc:  # "Northwind Retail, Austin TX"
+            for k, p in enumerate(parts):
+                lm = re.search(r",\s*(" + LOCATION.pattern + r")$", p)
+                if lm:
+                    loc, parts[k] = lm.group(1), p[:lm.start()]
+                    break
+        rest = [p for p in parts if p != loc]
+        cur = {"name": rest[0] if rest else "Employer", "location": loc,
+               "roles": [(" / ".join(rest[1:3]) or "Role", date)], "bullets": []}
+        companies.append(cur)
+        header = []
+
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        h = heading_of(line)
+        if h:
+            sec = ("summary" if SUMMARY_SEC.match(h) else "exp" if EXPERIENCE_SEC.match(h)
+                   else "skills" if SKILLS_SEC.match(h) else "other")
+            header, cur = [], None
+            continue
+        if sec == "summary":
+            summary.append(BULLET.sub("", line))
+        elif sec == "skills":
+            cat, sep, items = BULLET.sub("", line).partition(":")
+            skills_by_cat.append((cat.strip(), items.strip()) if sep else ("Skills", cat.strip()))
+        elif sec == "exp":
+            if BULLET.match(line):
+                if header or cur is None:
+                    open_company()
+                cur["bullets"].append(("Bullet", BULLET.sub("", line)))
+            elif cur and cur["bullets"] and not header and not DATE.search(line) and (
+                    line[:1].islower() or not re.search(r"[.!?]$", cur["bullets"][-1][1])):
+                label, text = cur["bullets"][-1]  # a wrapped bullet line (PDF, plain text)
+                cur["bullets"][-1] = (label, text + " " + line)
+            else:
+                header.append(line)
+    companies = [c for c in companies if c["bullets"]]
+
+    tokens = [t.strip() for _, items in skills_by_cat for t in re.split(r",\s*|;\s*", re.sub(r"\([^)]*\)", "", items))
+              if len(t.strip()) > 1]
+    prose = " ".join(summary) + " " + " ".join(b for c in companies for _, b in c["bullets"])
+    only = [t for t in tokens if not re.search(r"\b" + re.escape(t) + r"\b", prose, re.I)]
+    return {"role_title": "", "tagline_parts": [], "summary": " ".join(summary),
+            "skills_by_cat": skills_by_cat, "companies": companies,
+            "verified_detected": [t for t in tokens if t not in only], "skills_only_detected": only}
+
+
+def read_any(path):
+    """Returns (parsed, is_template_tex)."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".tex":
+        raw = open(path, encoding="utf-8").read()
+        if re.search(r"\\company\{", raw):
+            return parse_resume(path), True
+        return parse_lines(latex_to_lines(raw)), False
+    if ext == ".docx":
+        return parse_lines(docx_to_lines(path)), False
+    if ext == ".pdf":
+        return parse_lines(pdf_to_lines(path)), False
+    return parse_lines(open(path, encoding="utf-8", errors="replace").read().splitlines()), False
+
+
 def build_evidence_bank_draft(parsed, tex_path):
     lines = [
         "# Evidence bank — verified claims and their locked attribution",
@@ -139,7 +317,7 @@ def build_evidence_bank_draft(parsed, tex_path):
     ]
     for comp in parsed["companies"]:
         role_str = "; ".join(f"{r} ({d})" for r, d in comp["roles"])
-        lines.append(f"## {comp['name']} ({comp['location']})")
+        lines.append(f"## {comp['name']}" + (f" ({comp['location']})" if comp["location"] else ""))
         if role_str:
             lines.append(f"**Roles:** {role_str}")
         lines.append("")
@@ -238,59 +416,78 @@ def write(path, text, force, label):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Set up your resume-tailor profile from your base .tex resume.")
-    ap.add_argument("--resume", required=True, help="Path to your canonical base .tex resume")
+    ap = argparse.ArgumentParser(description="Set up your resume-tailor profile from your resume.")
+    ap.add_argument("--resume", required=True,
+                    help="Your resume: any LaTeX layout (.tex), Word (.docx), PDF, Markdown or plain text")
     ap.add_argument("--write-evidence-bank", action="store_true", help=argparse.SUPPRESS)  # always on now
     ap.add_argument("--force", action="store_true", help="Overwrite existing profile files")
     a = ap.parse_args()
 
-    tex_path = os.path.abspath(os.path.expanduser(a.resume))
-    if not os.path.exists(tex_path):
-        print(f"Error: resume file not found at {tex_path}", file=sys.stderr)
+    src_path = os.path.abspath(os.path.expanduser(a.resume))
+    if not os.path.exists(src_path):
+        print(f"Error: resume file not found at {src_path}", file=sys.stderr)
         sys.exit(1)
 
-    parsed = parse_resume(tex_path)
-    if not parsed["companies"]:
-        print("Warning: found no \\company{...}{...} blocks. The skill expects the macros in "
-              "templates/Candidate_Name_Resume.tex; ask Claude to convert your resume to that layout.",
-              file=sys.stderr)
-    out_dir, base_name = os.path.split(tex_path)
+    parsed, is_template = read_any(src_path)
+    is_tex = src_path.lower().endswith(".tex")
+    out_dir, base_name = os.path.split(src_path)
+    stem = os.path.splitext(base_name)[0]
     # Convention: First_Last_Resume.tex -> First_Last_resume.tex for variants
-    if base_name.endswith("_Resume.tex"):
-        var_name = base_name[:-11] + "_resume.tex"
-    else:
-        var_name = base_name[:-4] + "_variant.tex"
-
-    example_cfg_path = os.path.join(SKILL_DIR, "config.example.json")
-    cfg = json.load(open(example_cfg_path, encoding="utf-8")) if os.path.exists(example_cfg_path) else {}
-    cfg = {k: v for k, v in cfg.items() if not k.startswith("_")}
-    cfg["base_resume"] = tex_path
-    cfg["output_dir"] = out_dir
-    cfg["variant_filename"] = var_name
-    cfg["tagline_parts"] = [p for p in parsed["tagline_parts"] if p]
-    cfg["_suggested_skills_only"] = parsed["skills_only_detected"]
-    cfg["_note"] = ("Keys starting with _ are ignored. Move any _suggested_skills_only entry you only "
-                    "have light exposure to into skills_only; see HOW_TO_CUSTOMIZE.md for each list.")
+    var_name = (stem[:-7] + "_resume.tex") if stem.endswith("_Resume") else (stem + "_variant.tex")
 
     prof = profile_dir()
     os.makedirs(prof, exist_ok=True)
     print(f"Profile folder: {prof}")
-    write(os.path.join(prof, "config.json"), json.dumps(cfg, indent=2) + "\n", a.force, "wrote")
+    cfg_path = os.path.join(prof, "config.json")
+
+    tex_fields = {"base_resume": src_path, "output_dir": out_dir, "variant_filename": var_name} if is_tex else {}
+    if os.path.exists(cfg_path) and not a.force:
+        cfg = json.load(open(cfg_path, encoding="utf-8"))
+        filled = [k for k, v in tex_fields.items() if not cfg.get(k)]
+        for k in filled:
+            cfg[k] = tex_fields[k]
+        if filled:
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                f.write(json.dumps(cfg, indent=2) + "\n")
+            print(f"  updated  {cfg_path} ({', '.join(filled)}; the rest kept)")
+        else:
+            print(f"  kept     {cfg_path} (already exists; --force overwrites)")
+    else:
+        example_cfg_path = os.path.join(SKILL_DIR, "config.example.json")
+        cfg = json.load(open(example_cfg_path, encoding="utf-8")) if os.path.exists(example_cfg_path) else {}
+        cfg = {k: v for k, v in cfg.items() if not k.startswith("_")}
+        cfg.update({"base_resume": "", "variant_filename": ""}, **tex_fields)
+        cfg["tagline_parts"] = [p for p in parsed["tagline_parts"] if p]
+        cfg["_suggested_skills_only"] = parsed["skills_only_detected"]
+        cfg["_note"] = ("Keys starting with _ are ignored. Move any _suggested_skills_only entry you only "
+                        "have light exposure to into skills_only; see HOW_TO_CUSTOMIZE.md for each list.")
+        write(cfg_path, json.dumps(cfg, indent=2) + "\n", True, "wrote")
+
     n_bullets = sum(len(c["bullets"]) for c in parsed["companies"])
-    write(os.path.join(prof, "evidence-bank.md"), build_evidence_bank_draft(parsed, tex_path),
+    write(os.path.join(prof, "evidence-bank.md"), build_evidence_bank_draft(parsed, src_path),
           a.force, "drafted")
     write(os.path.join(prof, "recent-applications.md"), RECENT_APPS, a.force, "wrote")
 
-    print(f"\nFound {len(parsed['companies'])} employer(s), {n_bullets} bullet(s), "
-          f"{len(cfg['tagline_parts'])} tagline part(s).")
+    print(f"\nRead {base_name} ({'template LaTeX' if is_template else 'any-format reader'}): "
+          f"{len(parsed['companies'])} employer(s), {n_bullets} bullet(s).")
+    if not n_bullets:
+        print("  Found no bullets. Check that experience sits under a heading like 'Experience' and each "
+              "achievement starts with a bullet (-, *, •) or \\item; or ask Claude to draft the evidence bank "
+              "with you instead.")
     if parsed["skills_only_detected"]:
         print(f"Skills in your skills section but no bullet (review for skills_only): "
               f"{', '.join(parsed['skills_only_detected'][:12])}")
     print("\nNext steps:")
-    print(f"  1. Fill in the Ceiling / Do not write notes in {os.path.join(prof, 'evidence-bank.md')}.")
+    step = 1
+    if not is_tex:
+        print(f"  {step}. Tailoring edits and checks a LaTeX file. Ask Claude Code to convert this resume to LaTeX")
+        print("     (keeping your own look, or using templates/Candidate_Name_Resume.tex), then run")
+        print("     init_profile.py --resume <that .tex>: it fills in base_resume and keeps your evidence bank.")
+        step += 1
+    print(f"  {step}. Fill in the Ceiling / Do not write notes in {os.path.join(prof, 'evidence-bank.md')}.")
     print("     Easiest: ask Claude Code to \"interview me to fill in my resume-tailor evidence bank\".")
-    print(f"  2. Review the lists in {os.path.join(prof, 'config.json')} (skills_only, off_surface, do_not_write).")
-    print("  3. Check: python3 resume-tailor/scripts/check_variant.py --check-setup")
+    print(f"  {step + 1}. Review the lists in {cfg_path} (skills_only, off_surface, do_not_write).")
+    print("  " + str(step + 2) + ". Check: python3 resume-tailor/scripts/check_variant.py --check-setup")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,8 @@ A Claude Code skill that produces an ATS-parseable, company-specific LaTeX resum
 
 It works for any career: software, nursing, sales, finance, marketing, operations, design, teaching, research. Nothing in the skill assumes a field; your own resume and answers set every rule.
 
+**Bring the resume you have.** Setup reads Word, PDF, Markdown, plain text, or any LaTeX layout. Tailored versions are built in LaTeX: keep your own LaTeX layout, have Claude recreate your current look in LaTeX, or use the bundled template (which gets every mechanical check).
+
 ## Why This Skill Exists
 
 Most AI resume tailoring fails in four predictable ways:
@@ -44,7 +46,7 @@ resume-tailor/
 ├── HOW_TO_CUSTOMIZE.md                # Setting up your profile, with examples per career
 ├── LICENSE                            # MIT License
 ├── templates/
-│   └── Candidate_Name_Resume.tex      # ATS-verified LaTeX base resume (software-engineer example content)
+│   └── Candidate_Name_Resume.tex      # Optional ATS-verified LaTeX layout (software-engineer example content)
 └── resume-tailor/                     # The Claude Code skill directory (symlink to ~/.claude/skills/)
     ├── SKILL.md                       # Main skill workflow, first-run setup, and non-negotiable rules
     ├── config.example.json            # Reference copy of the config keys (your real one is in the profile)
@@ -54,7 +56,7 @@ resume-tailor/
     │   ├── recent-applications.example.md  # A filled-in example applications index
     │   └── fetching.md                # Fallback steps when a job posting URL blocks automated fetches
     └── scripts/
-        ├── init_profile.py            # Drafts your profile from your base .tex
+        ├── init_profile.py            # Drafts your profile from any resume (.tex, .docx, .pdf, .md, .txt)
         ├── check_variant.py           # Mechanical compiler + ATS/scope/metric/shape verification gate
         ├── check_application.py       # Reads the application form: cover letter field, written questions
         └── find_posting.py            # Optional lookup helper for local job-search-pipeline caches
@@ -102,7 +104,7 @@ resume-tailor/
 2. **Let Claude set you up.** Open Claude Code and say:
    > *"Set up resume-tailor for me. My current resume is at ~/Downloads/resume.pdf."*
 
-   The skill's first-run flow checks your tools, converts your resume to the LaTeX template if needed, drafts your profile with `init_profile.py`, and then **interviews you one employer at a time** to record what was yours versus your team's, how each number was measured, and what it must never claim. You can stop partway and pick up later.
+   The skill's first-run flow checks your tools, drafts your profile from your resume in whatever format it's in, gets you a LaTeX version (keeping your own layout if you already use LaTeX), and then **interviews you one employer at a time** to record what was yours versus your team's, how each number was measured, and what it must never claim. You can stop partway and pick up later.
 
    Prefer to do it by hand? See [`HOW_TO_CUSTOMIZE.md`](HOW_TO_CUSTOMIZE.md).
 
@@ -135,13 +137,14 @@ It checks:
 | Gate | Type | What It Verifies |
 | :--- | :--- | :--- |
 | **`render`** | Hard FAIL / WARN | No unescaped `%` after a number in LaTeX source; `pdflatex` compiles cleanly (2 passes); PDF page count `<= max_pages`; page 1 ends on a complete bullet (WARN if split). |
-| **`no-wrap`** | Hard FAIL | The centered 3-part tagline under `\sectionhead{<Role Title>}` renders on a single line in the extracted PDF text. |
-| **`metadata`** | Hard FAIL | The `pdftitle` in `\hypersetup` matches the visible role heading, so an ATS doesn't read a stale title. |
+| **`no-wrap`** | Hard FAIL (template layout) | The centered 3-part tagline under `\sectionhead{<Role Title>}` renders on a single line in the extracted PDF text. |
+| **`metadata`** | Hard FAIL (template layout) | The `pdftitle` in `\hypersetup` matches the visible role heading, so an ATS doesn't read a stale title. |
 | **`ats`** | Hard FAIL / WARN | Date ranges use ASCII hyphens (`-`), not Unicode en/em-dashes (`–`/`—`) that break Workday imports; zero garbled `(cid:N)` or `U+FFFD` glyphs; `mailto:` email address is printed as visible text; every placed keyword in `keywords.txt` extracts via `pdftotext` (while reporting `# gap:` and `# ask:` lines). |
 | **`shape`** | Hard FAIL / WARN | On `\item` lines: no em-dash asides (`---` or `—`), at most 1 semicolon, at most 1 participial clause (`, <verb>ing`), no first-person pronouns (`I`, `my`, `we`, `our`), zero hits from the banlist, opens with a past-tense verb (WARN), and doesn't end on pure process/collaboration (WARN). |
 | **`scope`** | Hard FAIL / WARN | No `skills_only` terms in bullets or summary; no `off_surface` terms anywhere on the page; no `do_not_write` or `custom_scope_fails` matches; no `forbidden_sections`; `"Senior"` not used in the summary opener when the role title isn't Senior; parenthetical attributions like `(director-led …)` preserved from the base resume. |
 | **`spelling`** | Hard FAIL | Brand and tool names match owner casing (`GitHub`, `TypeScript`, `LinkedIn`…), plus any you add under `misspelled`. |
 | **`evidence`** | Hard FAIL / WARN | Every figure in the base `.tex` (percentages, dollar amounts, counts, team sizes, durations) survives unrounded in the variant; any new figure not in the base or your evidence bank triggers a WARN. |
+| **`layout`** | WARN | In a LaTeX layout other than the bundled template, lists the checks that couldn't run (the two marked *template layout* above) so nothing passes silently. |
 
 ---
 
