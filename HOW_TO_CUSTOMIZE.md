@@ -13,34 +13,38 @@ The fastest route is to ask Claude Code to *"set up resume-tailor for me"*: the 
 
 ---
 
-## Step 1: Create Your Base LaTeX Resume
+## Step 1: Draft Your Profile From the Resume You Have
 
-Copy the template to your resumes folder and replace its content with yours:
+Any format works: your own LaTeX layout, Word (`.docx`), PDF, Markdown, or plain text.
 
 ```bash
-mkdir -p ~/Documents/resumes/toApply
-cp templates/Candidate_Name_Resume.tex ~/Documents/resumes/Your_Name_Resume.tex
+python3 resume-tailor/scripts/init_profile.py --resume ~/Documents/resumes/your-resume.docx
 ```
 
-The template's content is a software engineer's, but its layout works for any field. Keep the macros (`\sectionhead`, `\company`, `\roleline`, `\item` bullets, the `tabularx` skills table) and rename the sections to suit you: "Technical Proficiencies" can become "Skills", "Clinical Skills", or "Tools & Certifications".
+It reads your resume and writes to the profile folder:
+- **`config.json`**: your paths, the tagline parts from your resume (if it has a tagline), and **empty** scope lists for you to fill. Skills that appear in your skills section but in no bullet are listed under `_suggested_skills_only` for review.
+- **`evidence-bank.md`**: every employer, role, and bullet from your resume, each with TODO notes for its **Ceiling** and **Do not write** lines.
+- **`recent-applications.md`**: an empty index for the applications you send.
 
-> **Tip:** Already have a resume as PDF, Word, or text? Ask Claude Code:
-> *"Convert my resume at ~/Downloads/resume.pdf into `~/Documents/resumes/Your_Name_Resume.tex` following the macros and layout of `templates/Candidate_Name_Resume.tex`."*
+Existing files are never overwritten unless you pass `--force`. Outside the bundled template, the reader works from section headings ("Experience", "Skills"…) and bullet markers, so give the drafted bank a quick read and fix anything it split wrong.
 
 ---
 
-## Step 2: Draft Your Profile
+## Step 2: Have a LaTeX Base Resume
+
+Tailoring edits and checks a `.tex` file, so the skill needs one LaTeX version of your resume.
+
+- **Already have one, in your own layout?** Keep it. Bullets are found from `\item` or any command your preamble wraps around it (like `\resumeItem`), and the summary from a Summary/Profile section. Two checks need the bundled template's `\sectionhead` heading (one-line tagline, PDF title matches the heading); in other layouts the gate lists them as `NOT CHECKED` so you can check them by eye.
+- **Not using LaTeX yet?** Ask Claude Code to convert your resume, either recreating your current look or using the bundled template, which gets every check:
+  > *"Convert my resume at ~/Downloads/resume.pdf to LaTeX at `~/Documents/resumes/Your_Name_Resume.tex`, keeping my current look."*
+
+  The template's sample content is a software engineer's, but its layout works for any field. Keep its macros (`\sectionhead`, `\company`, `\roleline`, `\item` bullets, the `tabularx` skills table) and rename the sections to suit you: "Technical Proficiencies" can become "Skills", "Clinical Skills", or "Tools & Certifications".
+
+Then point your profile at it (your evidence bank is kept):
 
 ```bash
 python3 resume-tailor/scripts/init_profile.py --resume ~/Documents/resumes/Your_Name_Resume.tex
 ```
-
-It parses your resume and writes to the profile folder:
-- **`config.json`**: your `base_resume`, `output_dir`, `variant_filename`, the tagline parts from your resume, and **empty** scope lists for you to fill. Skills that appear in your skills section but in no bullet are listed under `_suggested_skills_only` for review.
-- **`evidence-bank.md`**: every employer, role, and bullet from your resume, each with TODO notes for its **Ceiling** and **Do not write** lines.
-- **`recent-applications.md`**: an empty index for the applications you send.
-
-Existing files are never overwritten unless you pass `--force`.
 
 ---
 
