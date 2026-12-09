@@ -24,6 +24,7 @@ Existing files are kept unless you pass --force.
 Works for any career: nothing here assumes software engineering.
 """
 import argparse
+import hashlib
 import json
 import unicodedata
 import os
@@ -399,7 +400,12 @@ def parse_lines(lines):
             if BULLET.match(line):
                 if header or cur is None:
                     open_company()
-                cur["bullets"].append(("Bullet", BULLET.sub("", line)))
+                btxt = BULLET.sub("", line)
+                lm = re.match(r"^(?:\*\*([^*:]{2,40}?):?\*\*:?|([A-Z][A-Za-z&/ -]{1,35}):)\s+([A-Z].*)$", btxt)
+                if lm and len((lm.group(1) or lm.group(2)).split()) <= 4:
+                    cur["bullets"].append(((lm.group(1) or lm.group(2)).strip(), lm.group(3).strip()))
+                else:
+                    cur["bullets"].append(("Bullet", btxt))
             elif cur and cur["bullets"] and not header and not DATE.search(line) and (
                     line[:1].islower() or not re.search(r"[.!?]$", cur["bullets"][-1][1])):
                 label, text = cur["bullets"][-1]  # a wrapped bullet line (PDF, plain text)
@@ -452,12 +458,18 @@ def build_evidence_bank_draft(parsed, tex_path):
             lines.append(f"**{label}**")
             lines.append(f"- **Claim:** {text}")
             lines.append("- **Ceiling:** *(TODO: the strongest honest verb and boundary, e.g. 'led the rollout, not the team', 'co-wrote with two analysts', 'my share of a team result')*")
-            lines.append("- **Do not write:** *(TODO: overreaches, inflated numbers, or internal names to avoid)*")
+            lines.append('- **Do not write:** *(TODO: exact overreaches, inflated numbers, or internal names to block, in quotes — e.g. "managed a team", "Project X")*')
             lines.append("")
         lines.append("---")
         lines.append("")
 
     lines.extend([
+        "## Off-resume evidence (swap-in pool)",
+        "",
+        "- *(Add verified projects, metrics, or responsibilities that didn't fit on your base resume so tailored variants can swap them in when a posting asks for them — use the same Claim / Ceiling / Do not write lines)*",
+        "",
+        "---",
+        "",
         "## Skills and years",
         "",
         "### 1. Verified skills from your skills section",
@@ -494,9 +506,12 @@ def build_evidence_bank_draft(parsed, tex_path):
     for comp in parsed["companies"]:
         for label, text in comp["bullets"]:
             short = (text[:90] + "…") if len(text) > 90 else text
-            lines.append(f"| {label} | {short} ({comp['name']}) |")
+            ask_col = "*(fill in skill / requirement)*" if label == "Bullet" else label
+            lines.append(f"| {ask_col} | {short} ({comp['name']}) |")
     lines.append("")
-    return "\n".join(lines)
+    body = "\n".join(lines)
+    sig = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    return f"{body}\n<!-- auto-draft-sha256: {sig} -->\n"
 
 
 RECENT_APPS = """# Recent applications: prior materials to reuse
@@ -537,6 +552,20 @@ def is_empty_draft(path):
     couldn't split. A rerun replaces it instead of keeping it."""
     with open(path, encoding="utf-8") as f:
         return "**Claim:**" not in f.read()
+
+
+def is_untouched_non_tex_draft(path):
+    """True when evidence-bank.md is still an unmodified auto-draft from a
+    non-LaTeX resume (.pdf, .docx, .md, .txt), so rerunning init_profile.py on
+    the newly created .tex base resume upgrades it cleanly without losing edits."""
+    txt = open(path, encoding="utf-8").read()
+    m = re.search(r"\n<!-- auto-draft-sha256: ([0-9a-f]{64}) -->\s*$", txt)
+    if not m:
+        return False
+    src_m = re.search(r"^Auto-drafted from `([^`]+)` by `scripts/init_profile\.py`\.$", txt, re.M)
+    if not src_m or src_m.group(1).lower().endswith(".tex"):
+        return False
+    return hashlib.sha256(txt[:m.start()].encode("utf-8")).hexdigest() == m.group(1)
 
 
 def write(path, text, force, label):
@@ -593,12 +622,28 @@ def main():
     print(f"Profile folder: {prof}")
     cfg_path = os.path.join(prof, "config.json")
 
+    n_bullets = sum(len(c["bullets"]) for c in parsed["companies"])
+    multi_col = src_path.lower().endswith(".pdf") and pdf_is_multi_column(src_path)
+
     tex_fields = {"base_resume": src_path, "output_dir": out_dir, "variant_filename": var_name} if is_tex else {}
     if os.path.exists(cfg_path) and not a.force:
         cfg = json.load(open(cfg_path, encoding="utf-8"))
+        was_unset_base = not cfg.get("base_resume")
         filled = [k for k, v in tex_fields.items() if not cfg.get(k)]
-        for k in filled:
-            cfg[k] = tex_fields[k]
+        if is_tex and was_unset_base:
+            if cfg.get("output_dir") in ("~/Documents/resumes", os.path.join(prof, "resumes")) and cfg.get("output_dir") != out_dir:
+                cfg["output_dir"] = out_dir
+                if "output_dir" not in filled:
+                    filled.append("output_dir")
+            if not cfg.get("tagline_parts") and parsed["tagline_parts"]:
+                cfg["tagline_parts"] = [p for p in parsed["tagline_parts"] if p]
+                filled.append("tagline_parts")
+            if not cfg.get("skills_only") and parsed["skills_only_detected"] != cfg.get("_suggested_skills_only"):
+                cfg["_suggested_skills_only"] = parsed["skills_only_detected"]
+                filled.append("_suggested_skills_only")
+        for k in ("base_resume", "output_dir", "variant_filename"):
+            if k in filled and k in tex_fields:
+                cfg[k] = tex_fields[k]
         if filled:
             with open(cfg_path, "w", encoding="utf-8") as f:
                 f.write(json.dumps(cfg, indent=2) + "\n")
@@ -613,21 +658,23 @@ def main():
             cfg["output_dir"] = os.path.join(prof, "resumes")
         cfg.update({"base_resume": "", "variant_filename": ""}, **tex_fields)
         cfg["tagline_parts"] = [p for p in parsed["tagline_parts"] if p]
-        cfg["_suggested_skills_only"] = parsed["skills_only_detected"]
+        cfg["_suggested_skills_only"] = [] if multi_col else parsed["skills_only_detected"]
         cfg["_note"] = ("Keys starting with _ are ignored. Move any _suggested_skills_only entry you only "
                         "have light exposure to into skills_only; see HOW_TO_CUSTOMIZE.md for each list.")
         write(cfg_path, json.dumps(cfg, indent=2) + "\n", True, "wrote")
 
-    n_bullets = sum(len(c["bullets"]) for c in parsed["companies"])
-    multi_col = src_path.lower().endswith(".pdf") and pdf_is_multi_column(src_path)
     bank = os.path.join(prof, "evidence-bank.md")
-    if not n_bullets:
+    if multi_col:
+        print(f"  skipped  {bank} (two-column PDF mixes columns; convert to LaTeX first, then rerun)")
+    elif not n_bullets:
         # An empty draft would only block the rerun on the .tex (which never
         # overwrites a bank without --force), so write none.
         print(f"  skipped  {bank} (no bullets found; nothing to draft)")
     else:
-        write(bank, build_evidence_bank_draft(parsed, src_path),
-              a.force or (os.path.exists(bank) and is_empty_draft(bank)), "drafted")
+        replace_bank = a.force or (
+            os.path.exists(bank) and (is_empty_draft(bank) or (is_tex and is_untouched_non_tex_draft(bank)))
+        )
+        write(bank, build_evidence_bank_draft(parsed, src_path), replace_bank, "drafted")
     write(os.path.join(prof, "recent-applications.md"), RECENT_APPS, a.force, "wrote")
 
     print(f"\nRead {base_name} ({'template LaTeX' if is_template else 'any-format reader'}): "

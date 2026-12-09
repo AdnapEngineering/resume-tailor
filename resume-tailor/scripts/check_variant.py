@@ -15,7 +15,9 @@ Usage:
   --keywords     one JD keyword per line; each must appear in the extracted PDF text.
                  Lines starting with # are skipped; "# gap: X" records a JD keyword
                  with no evidence (a coverage gap), "# ask: X" one that may be real
-                 but unrecorded (a question for the candidate), and the report lists both
+                 but unrecorded (a question for the candidate), "# drop: X" a base
+                 metric intentionally omitted with an approved bullet cut, and the
+                 report lists each
   --config       path to config.json (default: <profile>/config.json)
   --no-compile   skip pdflatex (use the existing PDF next to the .tex)
   --max-pages    maximum allowed PDF page count (overrides config.json max_pages)
@@ -403,6 +405,87 @@ def norm_metric(m):
     return re.sub(r"\s+", "", m)
 
 
+STOPWORDS = {
+    "the", "and", "for", "with", "from", "into", "across", "over", "that",
+    "this", "through", "while", "using", "under", "between", "per", "was",
+    "were", "all", "new", "two", "one", "its", "our",
+}
+
+
+def bullet_sig(it, strip_re):
+    lm = strip_re.match(it)
+    lbl = ""
+    if lm:
+        grp = next((g for g in lm.groups() if g is not None), "")
+        lbl = " ".join(plain(grp).rstrip(":").lower().split())
+    txt = plain(strip_re.sub("", it, count=1))
+    words = {w for w in re.findall(r"[a-z]{3,}", txt.lower()) if w not in STOPWORDS}
+    return lbl, words
+
+
+def parse_evidence_bank(path):
+    """Return (positive_evidence_text, quoted_do_not_write_phrases).
+    Excludes Do-not-write lines, Off-surface, Open metric gaps, exclusions, and
+    *(TODO...)* placeholders from positive evidence text so forbidden or missing
+    figures are never whitelisted as verified metrics."""
+    if not path or not os.path.exists(path):
+        return "", []
+    raw = open(path, encoding="utf-8").read()
+    raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
+    raw = re.sub(r"\*\((?:TODO|Skills|Tools|Employers|List any|Add verified|fill in).*?\)\*", "", raw, flags=re.S)
+
+    forbidden = []
+    pos_lines = []
+    in_dnw = False
+    dnw_buf = []
+    skip_sec = False
+
+    def flush_dnw():
+        nonlocal dnw_buf
+        if not dnw_buf:
+            return
+        joined = " ".join(" ".join(dnw_buf).split())
+        dnw_buf = []
+        for m in re.finditer(r'"([^"]+)"|\u201c([^\u201d]+)\u201d|`([^`]+)`', joined):
+            phrase = next(g for g in m.groups() if g is not None).strip().rstrip(".,;:")
+            if len(phrase) >= 3:
+                forbidden.append(phrase)
+
+    for ln in raw.splitlines():
+        s = ln.strip()
+        if re.match(r"^#{1,4}\s+", s):
+            flush_dnw()
+            in_dnw = False
+            skip_sec = bool(re.search(r"\bOff-surface\b|\bOpen metric gaps\b|\bexclusions\b", s, re.I))
+            if not skip_sec:
+                pos_lines.append(ln)
+            continue
+        if s == "---":
+            flush_dnw()
+            in_dnw = False
+            skip_sec = False
+            continue
+        dm = re.match(r"^-\s*\*\*Do not write:?\*\*\s*(.*)", s, re.I)
+        if dm:
+            flush_dnw()
+            in_dnw = True
+            if dm.group(1):
+                dnw_buf.append(dm.group(1))
+            continue
+        if in_dnw:
+            if not s or re.match(r"^-\s*\*\*|^\*\*[^*]+\*\*\s*$|^[-*]\s+", s):
+                flush_dnw()
+                in_dnw = False
+            else:
+                dnw_buf.append(s)
+                continue
+        if not skip_sec:
+            pos_lines.append(ln)
+    flush_dnw()
+    deduped = list(dict.fromkeys(forbidden))
+    return "\n".join(pos_lines), deduped
+
+
 def run(cmd, cwd):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
@@ -647,6 +730,7 @@ def main():
             record("FAIL", "scope", f"'{sec}' section present (listed in forbidden_sections)")
 
     # ---- keywords ----
+    approved_drops = set()
     if a.keywords:
         # -layout text keeps each page's lines in place, so in a two-column layout a
         # main-column line that wraps has the sidebar's text between its halves.
@@ -661,6 +745,13 @@ def main():
         kws = [k for k in raw if not k.startswith("#")]
         gaps = [k.split(":", 1)[1].strip() for k in raw if re.match(r"#\s*gap:", k, re.I)]
         asks = [k.split(":", 1)[1].strip() for k in raw if re.match(r"#\s*ask:", k, re.I)]
+        drops = [k.split(":", 1)[1].strip() for k in raw if re.match(r"#\s*drop:", k, re.I)]
+        for dl in drops:
+            for mx in METRIC.findall(metric_src(dl)):
+                approved_drops.add(norm_metric(mx))
+            for tok in re.split(r"[,;]\s*", dl):
+                if tok.strip():
+                    approved_drops.add(norm_metric(tok.strip()))
         missing = [k for k in kws if not any(k.lower().replace("-", "") in f for f in flats)]
         record(
             "PASS" if not missing else "FAIL",
@@ -732,6 +823,14 @@ def main():
         dm = re.search(rx, flat_body, re.I)
         if dm:
             record("FAIL", "scope", f"'{dm.group(0)}': {why}")
+    bank_pos_text, bank_dnw = parse_evidence_bank(bank_path())
+    for phrase in bank_dnw:
+        lead = r"\b" if phrase[0].isalnum() else ""
+        tail = r"\b" if phrase[-1].isalnum() else ""
+        rx = lead + r"\s+".join(re.escape(w) for w in phrase.split()) + tail
+        bm = re.search(rx, flat_body, re.I)
+        if bm:
+            record("FAIL", "scope", f"'{bm.group(0)}': blocked by evidence-bank.md (Do not write)")
     for rx, gate_name, why in custom_scope_fails:
         cm = re.search(rx, flat_body, re.I)
         if cm:
@@ -745,21 +844,56 @@ def main():
 
     # ---- metric preservation vs base ----
     if base_path and os.path.exists(base_path):
-        bbody = body_of(open(base_path, encoding="utf-8").read())
+        base_raw = open(base_path, encoding="utf-8").read()
+        bbody = body_of(base_raw)
         base_m = {norm_metric(x) for x in METRIC.findall(metric_src(bbody))}
         var_m = {norm_metric(x) for x in METRIC.findall(metric_src(body))}
         lost = sorted(base_m - var_m)
         new = sorted(var_m - base_m)
-        bank_p = bank_path()
-        if new and os.path.exists(bank_p):
-            bank_n = norm_metric(metric_src(open(bank_p, encoding="utf-8").read()))
+        if new and bank_pos_text:
+            bank_n = norm_metric(metric_src(bank_pos_text))
             new = [x for x in new if x not in bank_n]
-        record(
-            "PASS" if not lost else "FAIL",
-            "evidence",
-            f"{len(base_m) - len(lost)}/{len(base_m)} base metrics present"
-            + (f"; lost: {lost}" if lost else ""),
-        )
+        if not lost:
+            record("PASS", "evidence", f"{len(base_m)}/{len(base_m)} base metrics present")
+        else:
+            b_items = items_of(accomplishment_body(bbody), bullet_macros(base_raw))
+            b_strip = label_re(label_macros(base_raw))
+            v_sigs = [bullet_sig(it, strip_label) for it in shape_items]
+            retained_flat = " ".join(bbody.split())
+            for b_it in b_items:
+                b_lbl, b_words = bullet_sig(b_it, b_strip)
+                kept = (bool(b_lbl) and any(v_lbl == b_lbl for v_lbl, _ in v_sigs)) or (
+                    bool(b_words)
+                    and any(
+                        len(b_words & v_words) >= 3
+                        and (len(b_words & v_words) / min(len(b_words), max(1, len(v_words)))) >= 0.4
+                        for _, v_words in v_sigs
+                    )
+                )
+                if not kept:
+                    retained_flat = retained_flat.replace(b_it, "", 1)
+            retained_m = {norm_metric(x) for x in METRIC.findall(metric_src(retained_flat))}
+            hard_lost = [x for x in lost if x in retained_m and x not in approved_drops]
+            drop_warn = [x for x in lost if x not in retained_m and x not in approved_drops]
+            drop_ok = [x for x in lost if x in approved_drops]
+            if hard_lost:
+                record(
+                    "FAIL",
+                    "evidence",
+                    f"{len(base_m) - len(lost)}/{len(base_m)} base metrics present; lost: {hard_lost}",
+                )
+            else:
+                msg = f"{len(base_m) - len(lost)}/{len(base_m)} base metrics present"
+                if drop_ok:
+                    msg += f"; omitted in approved drop (# drop:): {drop_ok}"
+                record("PASS", "evidence", msg)
+            if drop_warn:
+                record(
+                    "WARN",
+                    "evidence",
+                    "base metric(s) omitted with dropped bullet(s) (confirm cut was approved, "
+                    f"or record '# drop: <metric>' in keywords.txt): {drop_warn}",
+                )
         if new:
             record(
                 "WARN",

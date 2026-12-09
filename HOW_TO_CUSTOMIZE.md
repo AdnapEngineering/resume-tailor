@@ -76,9 +76,9 @@ python3 resume-tailor/scripts/init_profile.py --resume ~/Documents/resumes/Your_
 
 This is the step that keeps every tailored version honest. For each bullet in `evidence-bank.md`, replace the TODOs with:
 - **Ceiling:** the strongest honest verb and boundary. *"Led the Epic go-live on my unit; the hospital-wide rollout was the informatics team's."* *"Closed the account; the SE ran the technical evaluation."* *"Built the forecast model; the CFO owned the plan."*
-- **Do not write:** overreaches to block. *"managed the unit"*, *"sole owner of the $2M deal"*, an internal project codename.
+- **Do not write:** exact overreaches or internal names to block, in double quotes so `check_variant.py` enforces them mechanically: `"managed the unit"`, `"sole owner of the $2M deal"`, `"Project Chimera"`.
 
-Also record how each number was measured, and whether it has a baseline (a relative lift with no baseline stays "cut X 45%", never "from A to B").
+Also record how each number was measured, whether it has a baseline (a relative lift with no baseline stays "cut X 45%", never "from A to B"), and any **off-resume projects or metrics** under `Off-resume evidence (swap-in pool)` so tailored variants can swap them in when a posting asks for them.
 
 > **Tip:** Have your agent interview you instead:
 > *"Interview me one employer at a time to fill in my resume-tailor evidence bank and config lists."*

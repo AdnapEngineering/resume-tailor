@@ -232,6 +232,46 @@ class TestInitProfile(Base):
         self.assertEqual(self.config()["variant_filename"], "Dana_Cruz_resume.tex")
         self.assertIn("my own note", self.bank())
 
+    def test_untouched_non_tex_draft_upgrades_on_tex_rerun(self):
+        run("init_profile.py", "--resume", os.path.join(FIXTURES, "sales.md"), home=self.home)
+        self.assertEqual(self.config()["tagline_parts"], [])
+        self.assertNotIn("| Bullet |", self.bank())
+        tex_dir = os.path.join(self.tmp, "resumes")
+        os.makedirs(tex_dir)
+        tex = os.path.join(tex_dir, "Sam_Okafor_Resume.tex")
+        shutil.copy(os.path.join(TEMPLATES, "Sales_Example_Resume.tex"), tex)
+        r = run("init_profile.py", "--resume", tex, home=self.home)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("drafted", r.stdout)
+        self.assertIn("**New Business**", self.bank())
+        cfg = self.config()
+        self.assertEqual(cfg["base_resume"], tex)
+        self.assertEqual(cfg["output_dir"], tex_dir)
+        self.assertIn("Pipeline Generation", cfg["tagline_parts"])
+
+    def test_labeled_plain_text_bullets_populate_requirement_map(self):
+        txt = os.path.join(self.tmp, "labeled.txt")
+        write(txt, "Experience\nCedarline Logistics\nOperations Manager\n05/2021 - Present\n"
+                   "• Onboarding Redesign: Rebuilt the handoff in Salesforce, cutting onboarding time 32%.\n"
+                   "• Audited 9,000+ tickets to isolate top blockers.\n")
+        r = run("init_profile.py", "--resume", txt, home=self.home)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        bank = self.bank()
+        self.assertIn("| Onboarding Redesign | Rebuilt the handoff", bank)
+        self.assertIn("| *(fill in skill / requirement)* | Audited 9,000+ tickets", bank)
+        self.assertNotIn("| Bullet |", bank)
+
+    @needs_tex
+    def test_two_column_pdf_with_bullets_still_skips_scrambled_bank(self):
+        tex = self.copy(os.path.join(TEMPLATES, "Sidebar_Two_Column_Resume.tex"))
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", os.path.basename(tex)],
+                       cwd=self.tmp, capture_output=True)
+        r = run("init_profile.py", "--resume", tex[:-4] + ".pdf", home=self.home)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("two columns side by side", r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.home, "evidence-bank.md")))
+        self.assertEqual(self.config()["_suggested_skills_only"], [])
+
     def test_never_writes_into_the_skill_folder(self):
         before = sorted(os.listdir(os.path.join(ROOT, "resume-tailor", "references")))
         run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
@@ -473,6 +513,65 @@ class TestGate(Base):
         self.assertEqual(r.returncode, 0, r.stdout[-1500:])
         self.assertTrue(any("open asks" in l and "$100K" in l for l in lines(r.stdout, "WARN")))
         self.assertTrue(any(re.search(r"10/10 JD keywords extract", l) for l in lines(r.stdout, "PASS")))
+
+    def test_evidence_bank_do_not_write_enforced_and_excluded_from_metrics(self):
+        base = self.copy(os.path.join(TEMPLATES, "Nurse_Example_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        bank_file = os.path.join(self.home, "evidence-bank.md")
+        bank_txt = (read(bank_file)
+                    + '\n- **Claim:** Precepted 18 float nurses across 2 telemetry units, cutting orientation time 25%.\n'
+                    + '- **Do not write:** "managed the ICU" or "cut readmissions 78%."\n'
+                    + '\n## Open metric gaps — never fill these\n- Baseline behind 91% compliance\n')
+        write(bank_file, bank_txt)
+        var = self.copy(base, "Jordan_Ellis_resume.tex")
+        # 1) Quoted Do-not-write phrase in evidence-bank.md fails scope gate even with empty config.json lists;
+        #    78% (in Do not write) and 91% (in Open metric gaps) are NOT whitelisted, while 25% (in Claim) IS.
+        src = read(base).replace(
+            "Rebuilt the ICU-to-floor discharge checklist",
+            "Managed the ICU and rebuilt the ICU-to-floor discharge checklist (78\\%, 91\\%, 25\\%)",
+            1,
+        )
+        write(var, src)
+        r = self.gate(var, "--base", base)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(any("Managed the ICU" in l and "evidence-bank.md" in l for l in lines(r.stdout, "FAIL")),
+                        r.stdout[-1000:])
+        warns = "\n".join(lines(r.stdout, "WARN"))
+        self.assertIn("78%", warns)
+        self.assertIn("91%", warns)
+        self.assertNotIn("25%", warns)
+
+    def test_dropping_or_swapping_entire_bullet_warns_or_passes_with_drop_tag(self):
+        base = self.copy(os.path.join(TEMPLATES, "ATS_Classic_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        # Swap the Support Operations bullet (9,000+ and 24%) for a verified off-resume evidence-bank claim (45%)
+        with open(os.path.join(self.home, "evidence-bank.md"), "a", encoding="utf-8") as f:
+            f.write("\n## Off-resume evidence (swap-in pool)\n"
+                    "- **Claim:** Built a vendor scorecard across 40+ carriers, cutting SLA misses 45%.\n")
+        var_dir = os.path.join(self.tmp, "toApply", "Acme")
+        os.makedirs(var_dir)
+        var = os.path.join(var_dir, "Taylor_Morgan_resume.tex")
+        write(os.path.join(var_dir, "job_description.txt"), "https://example.com/job\n" + ("word " * 160))
+        dropped = ("\t\t\\item {\\bfseries Support Operations:} Audited 9,000+ Zendesk tickets to isolate top setup "
+                   "blockers, published 25 self-serve runbooks, and lowered onboarding ticket volume 24\\% over two quarters.")
+        swapped = ("% Base: ATS_Classic_Resume.tex | https://example.com/job | 2026-12-09\n"
+                   + read(base).replace(dropped,
+                                        "\t\t\\item {\\bfseries Vendor Operations:} Built a vendor scorecard across "
+                                        "40+ carriers, cutting SLA misses 45\\%."))
+        self.assertNotIn("9,000+", swapped)
+        write(var, swapped)
+        # Without # drop:, omitting an entire bullet warns rather than hard-failing
+        r1 = self.gate(var, "--base", base)
+        self.assertEqual(r1.returncode, 0, r1.stdout[-1200:])
+        self.assertTrue(any("omitted with dropped bullet" in l and "24%" in l and "9,000+" in l
+                            for l in lines(r1.stdout, "WARN")), r1.stdout[-1200:])
+        # With # drop: in keywords.txt, it passes cleanly with zero WARNs
+        kw = os.path.join(var_dir, "keywords.txt")
+        write(kw, "Salesforce\n# drop: 9,000+, 24%\n")
+        r2 = self.gate(var, "--base", base, "--keywords", kw)
+        self.assertEqual(r2.returncode, 0, r2.stdout[-1200:])
+        self.assertFalse(lines(r2.stdout, "WARN"), r2.stdout[-1200:])
+        self.assertTrue(any("omitted in approved drop" in l for l in lines(r2.stdout, "PASS")))
 
 
 class TestApplicationForm(unittest.TestCase):
