@@ -151,9 +151,9 @@ true part covers is a coverage gap to report, not a reason to invent a part.
 
 ## The skills section
 
-The template calls it "Technical Proficiencies"; rename it to whatever your
-field uses (Skills, Clinical Skills, Tools & Certifications) and the gate
-still finds it.
+The bundled templates name it differently (Technical Proficiencies, Skills
+& Tools, Technical Skills, Clinical Skills & Certifications); use whatever
+your field uses and the gate still finds it.
 
 - Contents come only from the evidence bank's verified skills ("Skills and
   years"): the base resume's items, plus any verified skills-list-only
@@ -179,7 +179,8 @@ still finds it.
   honest. Parsers are literal; spelling out an acronym once covers both.
 - Keep section names standard: `Education`, `Skills` (or `Technical
   Proficiencies`), `Professional Experience`, `Certifications`. The summary
-  sits under the title block with no heading of its own.
+  sits under the title block, either with no heading or under a plain one
+  (Summary, Profile, Executive Summary).
 - Names must not hyphenate across line breaks (`Sales-force` extracts as two
   fragments). The base preamble's `\hyphenation{...}` list covers the
   current names; extend it when a variant adds one.
