@@ -177,7 +177,7 @@ resume-tailor/
 ├── LICENSE                            # MIT License
 ├── .agents/                           # Workspace skill discovery for Antigravity (agy) and Codex
 ├── .claude/                           # Workspace skill discovery for Claude Code
-├── examples/                          # A full worked run: posting, proposal, tailored PDF, gate output
+├── examples/                          # A full worked run: base resume, posting, proposal, tailored PDF, gate output
 ├── tests/                             # End-to-end tests (python3 -m unittest discover -s tests)
 └── resume-tailor/                     # Self-contained skill folder (also works linked globally)
     ├── SKILL.md                       # Main skill workflow, first-run setup, and non-negotiable rules
@@ -186,8 +186,6 @@ resume-tailor/
     │   ├── ATS_Classic_Resume.tex         #   classic monochrome ATS layout (operations/program manager)
     │   ├── Engineering_Manager_Resume.tex #   people-leadership layout (engineering manager)
     │   ├── Candidate_Name_Resume.tex      #   accented serif layout (software engineer)
-    │   ├── Nurse_Example_Resume.tex       #   accented serif layout (critical-care nurse)
-    │   ├── Sales_Example_Resume.tex       #   accented serif layout (account executive)
     │   └── Sidebar_Two_Column_Resume.tex  #   header band + sidebar two-column layout (software engineer)
     ├── references/
     │   ├── bullet-craft.md            # Register, sentence shape, verb ceiling, banlist, ATS rules, 4 gates

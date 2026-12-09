@@ -60,9 +60,8 @@ user approving work they never saw. The checkpoints:
        - **People leadership** (`Engineering_Manager_Resume.tex`): for
          manager and director roles. Summary and leadership value
          proposition first, a scope line per role, skills last.
-       - **Accented serif** (`Candidate_Name_Resume.tex` software engineer,
-         `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`): serif
-         layout with a top accent bar and centered ruled headings.
+       - **Accented serif** (`Candidate_Name_Resume.tex`): serif layout
+         with a top accent bar and centered ruled headings.
        - **Sidebar two-column** (`Sidebar_Two_Column_Resume.tex`): colored
          header band, shaded left sidebar for the summary and skills,
          experience in the main column.

@@ -32,11 +32,18 @@ needs_tex = unittest.skipUnless(HAS_TEX, "pdflatex/pdfinfo/pdftotext not install
 TEMPLATE_NAMES = (
     "ATS_Classic_Resume.tex",
     "Candidate_Name_Resume.tex",
-    "Nurse_Example_Resume.tex",
-    "Sales_Example_Resume.tex",
     "Sidebar_Two_Column_Resume.tex",
     "Engineering_Manager_Resume.tex",
 )
+# Non-software resumes in the template layout, gated alongside the templates:
+# the worked example's base (sales) and a test fixture (nursing).
+SALES_BASE = os.path.join(ROOT, "examples", "Sam_Okafor_Resume.tex")
+NURSE_BASE = os.path.join(FIXTURES, "nurse_resume.tex")
+GATED_RESUMES = {
+    **{name: os.path.join(TEMPLATES, name) for name in TEMPLATE_NAMES},
+    "Sam_Okafor_Resume.tex": SALES_BASE,
+    "nurse_resume.tex": NURSE_BASE,
+}
 
 
 def load_script_module(module_name, filename):
@@ -163,11 +170,11 @@ class TestSkillFile(unittest.TestCase):
 class TestInitProfile(Base):
     def test_template_resumes_parse_exactly(self):
         for name, employers in (("ATS_Classic_Resume.tex", 2), ("Candidate_Name_Resume.tex", 3),
-                                ("Nurse_Example_Resume.tex", 2), ("Sales_Example_Resume.tex", 2),
+                                ("nurse_resume.tex", 2), ("Sam_Okafor_Resume.tex", 2),
                                 ("Sidebar_Two_Column_Resume.tex", 3), ("Engineering_Manager_Resume.tex", 3)):
             with self.subTest(name):
                 home = os.path.join(self.tmp, name)
-                r = run("init_profile.py", "--resume", os.path.join(TEMPLATES, name), home=home)
+                r = run("init_profile.py", "--resume", GATED_RESUMES[name], home=home)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertIn(f"template LaTeX): {employers} employer(s)", r.stdout)
 
@@ -286,7 +293,7 @@ class TestInitProfile(Base):
         tex_dir = os.path.join(self.tmp, "resumes")
         os.makedirs(tex_dir)
         tex = os.path.join(tex_dir, "Sam_Okafor_Resume.tex")
-        shutil.copy(os.path.join(TEMPLATES, "Sales_Example_Resume.tex"), tex)
+        shutil.copy(SALES_BASE, tex)
         r = run("init_profile.py", "--resume", tex, home=self.home)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("drafted", r.stdout)
@@ -402,9 +409,9 @@ class TestGate(Base):
         cls.cache_dir = tempfile.mkdtemp(prefix="rt-compiled-")
         cache_home = os.path.join(cls.cache_dir, "home")
         cls.template_runs = {}
-        for name in TEMPLATE_NAMES:
+        for name, src in GATED_RESUMES.items():
             dst = os.path.join(cls.cache_dir, name)
-            shutil.copy(os.path.join(TEMPLATES, name), dst)
+            shutil.copy(src, dst)
             cls.template_runs[name] = run("check_variant.py", dst, "--base", dst,
                                           home=cache_home, cwd=cls.cache_dir)
         jake_dst = os.path.join(cls.cache_dir, "jake_style.tex")
@@ -440,7 +447,7 @@ class TestGate(Base):
             os.utime(pdf, (now + 1, now + 1))
 
     def test_templates_pass_against_themselves(self):
-        for name in TEMPLATE_NAMES:
+        for name in GATED_RESUMES:
             with self.subTest(name):
                 r = self.template_runs[name]
                 self.assertEqual(r.returncode, 0, r.stdout[-1500:])
@@ -517,7 +524,7 @@ class TestGate(Base):
                             for l in lines(r_fail.stdout, "FAIL")), r_fail.stdout[-800:])
 
     def test_config_lists_catch_violations(self):
-        base = self.copy(os.path.join(TEMPLATES, "Nurse_Example_Resume.tex"))
+        base = self.copy(NURSE_BASE)
         run("init_profile.py", "--resume", base, home=self.home)
         self.set_config(off_surface=["Cerner"], skills_only=["Spanish"], forbidden_sections=["Objective"],
                         do_not_write=[{"pattern": r"\bmanaged the unit\b", "reason": "led, never managed"}],
@@ -540,11 +547,11 @@ class TestGate(Base):
 
     def test_summary_opening_senior_is_caught_in_every_layout(self):
         # the summary is read past \vspace, {\raggedright and a \summaryhead heading
-        for name, opening in (("Nurse_Example_Resume.tex", "Critical care registered nurse"),
+        for name, opening in (("nurse_resume.tex", "Critical care registered nurse"),
                               ("ATS_Classic_Resume.tex", "Operations and program manager"),
                               ("Engineering_Manager_Resume.tex", "Engineering manager with 12 years")):
             with self.subTest(name):
-                base = self.copy(os.path.join(TEMPLATES, name))
+                base = self.copy(GATED_RESUMES[name])
                 var = self.stage_cached(name, os.path.join(self.tmp, "v_" + name))
                 self.write_fresh_pdf(var, read(base).replace(opening, "Senior " + opening, 1))
                 r = self.gate(var, "--no-compile", "--base", base)
@@ -674,7 +681,7 @@ class TestGate(Base):
         ex = os.path.join(self.tmp, "example")
         shutil.copytree(os.path.join(ROOT, "examples", "ledgerly-senior-ae"), ex)
         r = run("check_variant.py", "Sam_Okafor_resume.tex", "--base",
-                os.path.join(TEMPLATES, "Sales_Example_Resume.tex"), "--keywords", "keywords.txt",
+                SALES_BASE, "--keywords", "keywords.txt",
                 home=self.home, cwd=ex)
         self.assertEqual(r.returncode, 0, r.stdout[-1500:])
         self.assertTrue(any("open asks" in l and "$100K" in l for l in lines(r.stdout, "WARN")))
@@ -684,7 +691,7 @@ class TestGate(Base):
         self.assertEqual(actual_gates, recorded_gates, "examples/ledgerly-senior-ae/gate.txt drifted from check_variant.py")
 
     def test_evidence_bank_do_not_write_enforced_and_excluded_from_metrics(self):
-        base = self.copy(os.path.join(TEMPLATES, "Nurse_Example_Resume.tex"))
+        base = self.copy(NURSE_BASE)
         run("init_profile.py", "--resume", base, home=self.home)
         bank_file = os.path.join(self.home, "evidence-bank.md")
         bank_txt = (read(bank_file)
@@ -692,7 +699,7 @@ class TestGate(Base):
                     + '- **Do not write:** "managed the ICU" or "cut readmissions 78%."\n'
                     + '\n## Open metric gaps — never fill these\n- Baseline behind 91% compliance\n')
         write(bank_file, bank_txt)
-        var = self.stage_cached("Nurse_Example_Resume.tex", os.path.join(self.tmp, "Jordan_Ellis_resume.tex"))
+        var = self.stage_cached("nurse_resume.tex", os.path.join(self.tmp, "Jordan_Ellis_resume.tex"))
         src = read(base).replace(
             "Rebuilt the ICU-to-floor discharge checklist",
             "Managed the ICU and rebuilt the ICU-to-floor discharge checklist (78\\%, 91\\%, 25\\%)",

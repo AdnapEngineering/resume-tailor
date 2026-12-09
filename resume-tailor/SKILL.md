@@ -50,8 +50,7 @@ before anything else.
 is the directory containing this `SKILL.md`, e.g. `resume-tailor/`):
 - [`templates/`](./templates/): bundled ATS-verified LaTeX layouts
   (`ATS_Classic_Resume.tex`, `Engineering_Manager_Resume.tex`,
-  `Candidate_Name_Resume.tex`, `Nurse_Example_Resume.tex`,
-  `Sales_Example_Resume.tex`, `Sidebar_Two_Column_Resume.tex`).
+  `Candidate_Name_Resume.tex`, `Sidebar_Two_Column_Resume.tex`).
 - [`references/bullet-craft.md`](./references/bullet-craft.md): register, sentence shape, verb ceiling,
   banlist, metrics, tagline parts, skills-section rules, ATS rules, and the
   four gates. Read it before rewriting any bullet.
