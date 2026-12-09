@@ -159,6 +159,34 @@ class TestInitProfile(Base):
         self.assertIn("1 employer(s), 2 bullet(s)", r.stdout,
                       f"pdftotext output was:\n{raw!r}")
 
+    @needs_tex
+    def test_two_column_pdf_is_flagged_and_drafts_no_bank(self):
+        side = "\\textbf{Skills}\\\\ " + " ".join(f"Tool{n}, Method{n}\\\\" for n in range(14))
+        main = ("\\textbf{Experience}\\\\ Brightline Software, Denver CO\\\\ "
+                + " ".join(f"Closed renewal deal number {n} with the regional team on schedule.\\\\" for n in range(14)))
+        write(os.path.join(self.tmp, "cols.tex"),
+              "\\documentclass{article}\\begin{document}\\noindent"
+              f"\\begin{{minipage}}[t]{{0.28\\textwidth}}{side}\\end{{minipage}}\\hfill"
+              f"\\begin{{minipage}}[t]{{0.66\\textwidth}}{main}\\end{{minipage}}\\end{{document}}")
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", "cols.tex"], cwd=self.tmp, capture_output=True)
+        r = run("init_profile.py", "--resume", os.path.join(self.tmp, "cols.pdf"), home=self.home)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("two columns side by side", r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.home, "evidence-bank.md")))
+        # the one-column PDF from test_pdf is not flagged
+        tex = self.copy(os.path.join(FIXTURES, "plain_article.tex"))
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", os.path.basename(tex)],
+                       cwd=self.tmp, capture_output=True)
+        r = run("init_profile.py", "--resume", tex[:-4] + ".pdf", home=os.path.join(self.tmp, "p2"))
+        self.assertNotIn("two columns", r.stdout)
+
+    def test_empty_bank_is_replaced_by_the_tex_draft(self):
+        os.makedirs(self.home)
+        write(os.path.join(self.home, "evidence-bank.md"), "# Evidence bank\n\nno claims yet\n")
+        r = run("init_profile.py", "--resume", os.path.join(FIXTURES, "plain_article.tex"), home=self.home)
+        self.assertIn("drafted", r.stdout)
+        self.assertIn("**Claim:**", self.bank())
+
     def test_lone_bullet_glyph_lines(self):
         txt = os.path.join(self.tmp, "r.txt")
         write(txt, "Experience\nBrightline Software\nAccount Executive\n03/2021 - Present\n"
