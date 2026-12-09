@@ -9,9 +9,9 @@ $ python3 ../../resume-tailor/scripts/check_variant.py Sam_Okafor_resume.tex --b
                         Senior Account Executive, Finance & Operations SaaS
         B2B SaaS Sales (Salesforce · MEDDICC) | Selling to Finance Leaders | Pipeline Generation
 Account executive with 7 years of B2B SaaS sales, including 4 years selling workflow software to mid-market finance
-and operations teams. Closed $4.2M in new ARR in 2025 at 130% of quota, and lifted gross retention from 84% to
-92% with a renewal playbook adopted by the team. Ran full-cycle deals from first call through security review and
-contract, multi-threading from finance to IT and averaging a 58-day sales cycle.
+and operations teams. Finished 2025 at 130% of quota. Runs full-cycle deals from first call through security review
+and contract, multi-threading from finance to IT, and generates nearly half of own pipeline through outbound and
+partner referrals.
 
                                                   Skills & Tools
 Methodology MEDDICC, Challenger, value selling, account planning
@@ -27,6 +27,6 @@ Methodology MEDDICC, Challenger, value selling, account planning
 [PASS] ats: 10/10 JD keywords extract; declared gaps (not placed): ['NetSuite']
 [WARN] ats: open asks (possibly real, unrecorded; resolve before sending): ['deals over $100K ACV']
 [PASS] shape: banlist clean
-[PASS] evidence: 9/9 base metrics present
+[PASS] evidence: 11/11 base metrics present
 
 RESULT: PASS

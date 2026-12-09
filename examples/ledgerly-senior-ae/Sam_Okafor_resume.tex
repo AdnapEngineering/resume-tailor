@@ -52,19 +52,27 @@
 \fancypagestyle{contpage}{%
 	\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
 	\fancyhead[C]{\goldbars\vspace*{0.4in}\parbox{\textwidth}{%
-			{\centering\fontsize{21pt}{25pt}\selectfont Sam Okafor\par}\vspace{4pt}
-			{\noindent\small 555-016-3391 \,$\vert$\, \href{mailto:sam.okafor@example.com}{sam.okafor@example.com} \,$\vert$\, \href{https://www.linkedin.com/in/sam-okafor-example/}{linkedin.com/in/sam-okafor-example}\hfill Page \thepage\par}}}%
+			{\fontsize{16pt}{19pt}\selectfont Sam Okafor\hfill\small Page \thepage\par}\vspace{3pt}
+			{\noindent\small 555-016-3391 \,$\vert$\, \href{mailto:sam.okafor@example.com}{sam.okafor@example.com} \,$\vert$\, \href{https://www.linkedin.com/in/sam-okafor-example/}{linkedin.com/in/sam-okafor-example}\par}}}%
 }
 \pagestyle{contpage}
 
-% ---------- Centered section head with side rules ----------
+% ---------- Headings: the first \sectionhead is the target-role line under the name ----------
+% (plain and centered, so it reads as a headline, not as a section); every later call
+% prints a centered section head with gold side rules.
+\newif\ifrolehead \roleheadtrue
 \newcommand{\sectionhead}[1]{%
-	\par\vspace{12pt}%
-	\noindent\makebox[\textwidth]{%
-		\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}\hfill
-		{\color{black}\fontsize{13pt}{15pt}\selectfont\bfseries #1}\hfill
-		\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}}%
-	\par\vspace{6pt}}
+	\ifrolehead
+		\global\roleheadfalse
+		\par\vspace{8pt}{\centering\fontsize{13pt}{15pt}\selectfont\bfseries #1\par}\vspace{1pt}%
+	\else
+		\par\vspace{12pt}%
+		\noindent\makebox[\textwidth]{%
+			\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}\hfill
+			{\color{black}\fontsize{13pt}{15pt}\selectfont\bfseries #1}\hfill
+			\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}}%
+		\par\vspace{6pt}%
+	\fi}
 
 % ---------- Role header ----------
 % \company{NAME}{Location}   \roleline{Title}{extra}{dates}
@@ -93,7 +101,7 @@
 	{\normalsize\bfseries B2B SaaS Sales (Salesforce \,$\cdot$\, MEDDICC) \,$\vert$\, Selling to Finance Leaders \,$\vert$\, Pipeline Generation}\par
 	\endgroup\vspace{2pt}
 
-	Account executive with 7 years of B2B SaaS sales, including 4 years selling workflow software to mid-market finance and operations teams. Closed \$4.2M in new ARR in 2025 at 130\% of quota, and lifted gross retention from 84\% to 92\% with a renewal playbook adopted by the team. Ran full-cycle deals from first call through security review and contract, multi-threading from finance to IT and averaging a 58-day sales cycle.
+	Account executive with 7 years of B2B SaaS sales, including 4 years selling workflow software to mid-market finance and operations teams. Finished 2025 at 130\% of quota. Runs full-cycle deals from first call through security review and contract, multi-threading from finance to IT, and generates nearly half of own pipeline through outbound and partner referrals.
 
 	\sectionhead{Skills \& Tools}
 	\begingroup\fontsize{10.5pt}{12pt}\selectfont
