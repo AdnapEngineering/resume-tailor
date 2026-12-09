@@ -52,22 +52,30 @@
 \fancypagestyle{contpage}{%
 	\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
 	\fancyhead[C]{\goldbars\vspace*{0.4in}\parbox{\textwidth}{%
-			{\centering\fontsize{21pt}{25pt}\selectfont Casey Nguyen\par}\vspace{4pt}
+			{\fontsize{16pt}{19pt}\selectfont Casey Nguyen\hfill\small Page \thepage\par}\vspace{3pt}
 			{\noindent\small 555-012-6608 \,$\vert$\,
 				\href{mailto:casey.nguyen@example.com}{casey.nguyen@example.com} \,$\vert$\,
 				\href{https://www.linkedin.com/in/casey-nguyen-example/}{linkedin.com/in/casey-nguyen-example} \,$\vert$\,
-				\href{https://github.com/casey-nguyen-example}{github.com/casey-nguyen-example}\hfill Page \thepage\par}}}%
+				\href{https://github.com/casey-nguyen-example}{github.com/casey-nguyen-example}\par}}}%
 }
 \pagestyle{contpage}
 
-% ---------- Centered section head with side rules ----------
+% ---------- Headings: the first \sectionhead is the target-role line under the name ----------
+% (plain and centered, so it reads as a headline, not as a section); every later call
+% prints a centered section head with gold side rules.
+\newif\ifrolehead \roleheadtrue
 \newcommand{\sectionhead}[1]{%
-	\par\vspace{12pt}%
-	\noindent\makebox[\textwidth]{%
-		\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}\hfill
-		{\color{black}\fontsize{13pt}{15pt}\selectfont\bfseries #1}\hfill
-		\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}}%
-	\par\vspace{6pt}}
+	\ifrolehead
+		\global\roleheadfalse
+		\par\vspace{8pt}{\centering\fontsize{13pt}{15pt}\selectfont\bfseries #1\par}\vspace{1pt}%
+	\else
+		\par\vspace{12pt}%
+		\noindent\makebox[\textwidth]{%
+			\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}\hfill
+			{\color{black}\fontsize{13pt}{15pt}\selectfont\bfseries #1}\hfill
+			\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}}%
+		\par\vspace{6pt}%
+	\fi}
 
 % ---------- Role header ----------
 % \company{NAME}{Location}   \roleline{Title}{extra}{dates}
@@ -99,7 +107,7 @@
 	{\normalsize\bfseries Backend (Go \,$\cdot$\, Python \,$\cdot$\, PostgreSQL) \,$\vert$\, Distributed Systems \& Event Streaming \,$\vert$\, Reliability \& Scale}\par
 	\endgroup\vspace{2pt}
 
-	Backend software engineer with 8 years of experience building APIs, data pipelines, and event-driven services across logistics, healthcare, and banking, including 5 years running Go and Python services on Kubernetes. Designed a Kafka shipment-tracking pipeline handling 40M+ events per day, cut p99 rate-quote latency from 850ms to 190ms, and led a zero-downtime PostgreSQL sharding migration. Built HIPAA-compliant clinical data ingestion and ACH reconciliation services, and runs on-call against SLOs with blameless incident reviews.
+	Backend software engineer with 8 years of experience building APIs, data pipelines, and event-driven services across logistics, healthcare, and banking, including 5 years running Go and Python services on Kubernetes. Currently owns the event-streaming platform behind real-time shipment tracking at 40M+ events per day. Works end to end on a service, from data modeling and migrations through on-call, in regulated domains as well as high-volume ones.
 
 	\sectionhead{Technical Proficiencies}
 	\begingroup\fontsize{10.5pt}{12pt}\selectfont
@@ -130,9 +138,9 @@
 	\company{Halcyon Health Analytics}{Chicago, IL}
 	\roleline{Backend Engineer,}{ Clinical Data}{06/2020 - 02/2023}
 	\begin{itemize}
-		\item {\bfseries Data Ingestion:} Built a Python and FastAPI service that ingests HL7 and FHIR records from 60+ hospital partners, validating and normalizing 3M+ patient encounters per month into a shared clinical data model.
-		\item {\bfseries Pipeline Optimization:} Rebuilt the nightly claims ETL in Airflow with incremental loads into Snowflake, cutting runtime from 6 hours to 70 minutes and letting analysts query data by 7 a.m.
-		\item {\bfseries Compliance:} Implemented HIPAA audit logging, field-level encryption, and role-based access checks across 5 patient-data APIs, closing all backend findings in the company's first SOC 2 Type II audit.
+		\item Built a Python and FastAPI service that ingests HL7 and FHIR records from 60+ hospital partners, validating and normalizing 3M+ patient encounters per month into a shared clinical data model.
+		\item Rebuilt the nightly claims ETL in Airflow with incremental loads into Snowflake, cutting runtime from 6 hours to 70 minutes and letting analysts query data by 7 a.m.
+		\item Implemented HIPAA audit logging, field-level encryption, and role-based access checks across 5 patient-data APIs, closing all backend findings in the company's first SOC 2 Type II audit.
 	\end{itemize}
 
 	\company{Juniper Community Bank}{Milwaukee, WI}

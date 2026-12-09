@@ -13,8 +13,8 @@
 ## Summary
 - `selling workflow software to mid-market operations and finance teams` → `selling workflow software to mid-market finance and operations teams`
   *Finance first, same fact.*
-- Third sentence: `Ran full-cycle deals from first call through security review and contract, averaging a 58-day sales cycle.` → `Ran full-cycle deals from first call through security review and contract, multi-threading from finance to IT and averaging a 58-day sales cycle.`
-  *Multi-threading is a repeated ask; the fact is already in the Pipeline bullet. No new claim.*
+- Third sentence: `Runs full-cycle deals from first call through security review and contract, generates nearly half of own pipeline through outbound and partner referrals, and works closely with customer success on renewals and expansion.` → `Runs full-cycle deals from first call through security review and contract, multi-threading from finance to IT, and generates nearly half of own pipeline through outbound and partner referrals.`
+  *Multi-threading is a repeated ask; the fact is already in the Pipeline bullet. No new claim. The renewals clause drops: renewals are a nice-to-have here and stay in the Renewals bullet.*
 
 ## Bullet order
 New Business, **Pipeline** (moved up from 3rd: it holds the multi-threading into finance and the deal-size growth), Renewals, Enablement.

@@ -284,7 +284,7 @@ class TestGate(Base):
 
     def test_uppercase_role_heading_is_found(self):
         tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"))
-        write(tex, read(tex).replace("\\bfseries #1}\\hfill", "\\bfseries \\MakeUppercase{#1}}\\hfill", 1))
+        write(tex, read(tex).replace("\\bfseries #1\\par}", "\\bfseries \\MakeUppercase{#1}\\par}", 1))
         r = self.gate(tex, "--base", tex)
         self.assertFalse(lines(r.stdout, "WARN"), r.stdout[-1500:])
         self.assertTrue(any("sub-heading renders as 1 line" in l for l in lines(r.stdout, "PASS")))
