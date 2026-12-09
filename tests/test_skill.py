@@ -95,7 +95,7 @@ class TestInitProfile(Base):
     def test_template_resumes_parse_exactly(self):
         for name, employers in (("ATS_Classic_Resume.tex", 2), ("Candidate_Name_Resume.tex", 3),
                                 ("Nurse_Example_Resume.tex", 2), ("Sales_Example_Resume.tex", 2),
-                                ("Sidebar_Two_Column_Resume.tex", 3)):
+                                ("Sidebar_Two_Column_Resume.tex", 3), ("Engineering_Manager_Resume.tex", 3)):
             with self.subTest(name):
                 home = os.path.join(self.tmp, name)
                 r = run("init_profile.py", "--resume", os.path.join(TEMPLATES, name), home=home)
@@ -253,7 +253,8 @@ class TestGate(Base):
 
     def test_templates_pass_against_themselves(self):
         for name in ("ATS_Classic_Resume.tex", "Candidate_Name_Resume.tex",
-                     "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex", "Sidebar_Two_Column_Resume.tex"):
+                     "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex", "Sidebar_Two_Column_Resume.tex",
+                     "Engineering_Manager_Resume.tex"):
             with self.subTest(name):
                 tex = self.copy(os.path.join(TEMPLATES, name))
                 r = self.gate(tex, "--base", tex)
@@ -335,6 +336,46 @@ class TestGate(Base):
         for expect in ("skills-only term(s)", "Cerner", "led, never managed", "'EPIC'",
                        "'Objective' section", "lost: ['14%']"):
             self.assertIn(expect, fails)
+
+    def test_summary_opening_senior_is_caught_in_every_layout(self):
+        # the summary is read past \vspace, {\raggedright and a \summaryhead heading
+        for name, opening in (("Nurse_Example_Resume.tex", "Critical care registered nurse"),
+                              ("ATS_Classic_Resume.tex", "Operations and program manager"),
+                              ("Engineering_Manager_Resume.tex", "Engineering manager with 12 years")):
+            with self.subTest(name):
+                base = self.copy(os.path.join(TEMPLATES, name))
+                var = self.copy(base, "v_" + name)
+                write(var, read(base).replace(opening, "Senior " + opening, 1))
+                r = self.gate(var, "--base", base)
+                self.assertTrue(any("summary opens 'Senior'" in l for l in lines(r.stdout, "FAIL")), r.stdout[-800:])
+
+    def test_certification_lists_are_not_shape_checked(self):
+        # a Professional Development list of course names is not a set of accomplishment bullets
+        base = self.copy(os.path.join(TEMPLATES, "Engineering_Manager_Resume.tex"), "Jordan_Reyes_Resume.tex")
+        src = read(base).replace(
+            "{\\bfseries Certifications:} Project Management Professional (PMP)",
+            "{\\bfseries Professional Development:}\n\\begin{itemize}\n\\item Systems Engineering Fundamentals Course\n"
+            "\\item Leadership Development Program (in progress)\n\\end{itemize}\nProject Management Professional (PMP)")
+        write(base, src)
+        r = self.gate(base, "--base", base)
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:])
+        self.assertFalse(lines(r.stdout, "WARN"), r.stdout[-1500:])
+        # experience bullets are still shape-checked
+        write(base, src.replace("Grew the team from 3 to 9", "Growing the team from 3 to 9"))
+        r = self.gate(base, "--base", base)
+        self.assertTrue(any("opens with 'growing'" in l for l in lines(r.stdout, "WARN")), r.stdout[-1500:])
+
+    def test_leadership_metrics_must_survive(self):
+        # "from 14 to 9 weeks" and "20-month" are metrics: dropping them fails
+        base = self.copy(os.path.join(TEMPLATES, "Engineering_Manager_Resume.tex"))
+        write(base, read(base).replace("saved 5 weeks per program.",
+                                       "cut test time from 14 to 9 weeks on a 20-month program."))
+        var = self.copy(base, "v.tex")
+        write(var, read(base).replace("from 14 to 9 weeks on a 20-month program", "on one program"))
+        r = self.gate(var, "--base", base)
+        fails = "\n".join(lines(r.stdout, "FAIL"))
+        self.assertIn("14to9weeks", fails)
+        self.assertIn("20-month", fails)
 
     def test_pdftitle_must_match_heading(self):
         tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "v.tex")
