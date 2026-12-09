@@ -598,7 +598,10 @@ def main():
     if pages >= 2:
         p2 = run(["pdftotext", "-layout", "-f", "2", "-l", "2", pdf, "-"], d).stdout.splitlines()
         hdr = next((i for i, l in enumerate(p2) if re.search(r"Page\s+2(?:\s+of\s+\d+)?\s*$", l)), -1)
-        first = next((l.strip() for l in p2[hdr + 1 :] if l.strip()), "")
+        body_p2 = [l.strip() for l in p2[hdr + 1 :] if l.strip()]
+        if hdr >= 0 and body_p2 and ("@" in body_p2[0] or re.search(r"linkedin\.com|\b\d{3}[-.]\d{3,4}\b", body_p2[0], re.I)):
+            body_p2 = body_p2[1:]
+        first = body_p2[0] if body_p2 else ""
         if first.startswith("•") or "|" in first or first.isupper() or HEADINGS.match(first):
             record("PASS", "render", "page 1 ends on a whole bullet")
         else:
