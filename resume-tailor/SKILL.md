@@ -144,6 +144,9 @@ user approving work they never saw. The checkpoints:
        - **Classic monochrome ATS** (`ATS_Classic_Resume.tex`): plain
          black-and-white sans-serif layout with left-aligned headings and
          full-width rules.
+       - **People leadership** (`Engineering_Manager_Resume.tex`): for
+         manager and director roles. Summary and leadership value
+         proposition first, a scope line per role, skills last.
        - **Accented serif** (`Candidate_Name_Resume.tex` software engineer,
          `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`): serif
          layout with a top accent bar and centered ruled headings.

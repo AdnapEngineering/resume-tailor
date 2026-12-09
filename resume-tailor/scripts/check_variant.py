@@ -108,6 +108,8 @@ METRIC = re.compile(
     r"|(?:\d+[–-]\d+-minute)"                                     # 5–10-minute
     r"|(?:\d+[–-]\d+\s+(?:minutes|hours))"                         # 10–15 minutes, 2–3 hours
     r"|(?:~?\d+-hour)"                                           # ~2-hour
+    r"|(?:\d+-(?:day|week|month|year|quarter))"                   # 20-month schedule
+    r"|(?:\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:days|weeks|months|years|hours|minutes|procedures|engineers|people|sites|teams))"  # 11 to 7 months
     r"|(?:\d+-team)"                                             # 6-team department
     r"|(?:sub-\d+-minute)"                                       # sub-30-minute
     r"|(?:\d+-(?:engineer|person|people|member|bed|store|site|seat|state|country)s?)"  # 10-person team
@@ -318,11 +320,35 @@ SUMMARY_HEAD = re.compile(
     r"(.*?)(?=\\\w*section\*?\{|\\end\{document\}|$)", re.I | re.S)
 
 
+LIST_SECTION = re.compile(
+    r"\b(?:education|certifications?|licen[cs]es?|training|professional\s+development|awards?|honou?rs"
+    r"|publications?|patents?|presentations?|skills|languages|interests|affiliations?|memberships?|course(?:work|s))\b",
+    re.I)
+
+
+def accomplishment_body(body):
+    """The body without list sections (Education, Certifications, Professional Development,
+    Awards, Skills...), whose bullets are names of things, not sentences to shape-check."""
+    chunks = re.split(r"(\\(?:\w*section\*?|sectionhead)\{[^}]*\})", body)
+    keep, skip = [chunks[0]], False
+    for i in range(1, len(chunks), 2):
+        skip = bool(LIST_SECTION.search(chunks[i]))
+        if not skip:
+            keep += [chunks[i], chunks[i + 1]]
+    return "".join(keep)
+
+
 def summary_of(body):
     m = re.search(r"\\sectionhead\{[^}]*\}.*?\\endgroup(.*?)\\sectionhead", body, re.S)
     if not m:
         m = SUMMARY_HEAD.search(body)  # any layout with a Summary/Profile section
-    return " ".join(m.group(1).split()) if m else ""
+    if not m:
+        return ""
+    # drop layout commands and a heading ahead of the text (\vspace{2pt}, \summaryhead{Executive Summary})
+    layout = (r"vspace\*?|\w*head|noindent|par|medskip|smallskip|bigskip|raggedright|centering"
+              r"|small|footnotesize|normalsize|selectfont|fontsize|color")
+    text = re.sub(r"^(?:\s*\{|\s*\\(?:" + layout + r")\b(?:\{[^}]*\})*)+", "", m.group(1))
+    return " ".join(text.split())
 
 
 def skill_rows(body):
@@ -628,10 +654,12 @@ def main():
 
     # ---- sentence shape on \item lines only ----
     items = items_of(body, bullet_macros(src))
+    # list sections (certifications, courses, awards) hold names, not accomplishments: skip their shape checks
+    shape_items = items_of(accomplishment_body(body), bullet_macros(src))
     strip_label = label_re(label_macros(src))
     if not items:
         not_run.append("bullet shape and skills-only-in-bullets (found no \\item bullets or a command wrapping \\item)")
-    for n, it in enumerate(items, 1):
+    for n, it in enumerate(shape_items, 1):
         t = plain(strip_label.sub("", it, count=1))  # bold category label
         short = (t[:70] + "…") if len(t) > 70 else t
         if "---" in t or "—" in t:

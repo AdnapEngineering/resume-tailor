@@ -1,0 +1,155 @@
+% Engineering_Manager_Resume.tex — Base resume for people-leadership roles (engineering manager, R&D manager, director)
+% Built for readers who hire on leadership scope: a summary and a leadership value proposition up front,
+% each role opening with a scope line (team size, product lines), and technical skills last.
+% Example content: an engineering manager in surgical robotics.
+% Every name, employer, number and contact detail here is fictional.
+% Section order is set for people-leadership roles: the reader decides from the Executive Summary and the
+% Leadership Value Proposition, so they lead, then Experience, Education, and Technical Skills last.
+% For an individual-contributor engineering role, move Technical Skills up under the summary instead.
+% Copy to ~/Documents/resumes/<First_Last>_Resume.tex and customize with your background.
+%
+% Forms the checks read (see HOW_TO_CUSTOMIZE.md "What the checks read"):
+%   \sectionhead{Role Title}      the FIRST call prints the centered blue role line under the name;
+%                                 every later call prints a left-aligned section head with a rule.
+%                                 Write the role in mixed case: it is set in capitals on the page.
+%   \summaryhead{...}             the "Executive Summary" head: looks like \sectionhead but keeps
+%                                 the summary paragraph readable by the checks
+%   \company{Name}{Location}      stores the employer; the next \roleline prints it
+%   \roleline{Title}{extra}{dates}  "Title | Company, Location" with dates on the right
+%   \skillrow{Category}{items}    one skills bullet with a bold category
+
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[hmargin=0.55in,top=0.5in,bottom=0.5in,headheight=14pt,headsep=10pt]{geometry}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+\usepackage{tabularx}
+\usepackage{calc}
+\usepackage[colorlinks=true,urlcolor=linkblue,linkcolor=linkblue]{hyperref}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{microtype}
+% fi/fl ligatures can extract as single glyphs (whitﬁeld), breaking emails and keywords in ATS text
+\DisableLigatures[f]{encoding = *, family = *}
+\pdfgentounicode=1
+\emergencystretch=1.5em
+% Prevent domain keywords from hyphenating across line breaks (which splits them in ATS text extraction)
+\hyphenation{electromechanical manufacturability verification traceability Creo Abaqus Windchill}
+
+\definecolor{headblue}{HTML}{2F5496}
+\definecolor{linkblue}{HTML}{0563C1}
+
+\linespread{1.0}
+\setlength{\parindent}{0pt}
+\raggedbottom
+
+\hypersetup{
+	pdftitle={Jordan Reyes --- Engineering Manager, Surgical Robotics},
+	pdfauthor={Jordan Reyes}
+}
+
+% ---------- Page style: clean page 1; name and page number on p.2+ ----------
+\fancypagestyle{firstpage}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}}
+\fancypagestyle{contpage}{%
+	\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
+	\fancyhead[L]{\small\bfseries\color{headblue}Jordan Reyes}%
+	\fancyhead[R]{\small Page \thepage}%
+}
+\pagestyle{contpage}
+
+% ---------- Headings: first \sectionhead is the role line, the rest are section heads ----------
+\newcommand{\blockhead}[1]{%
+	\par\needspace{4\baselineskip}\vspace{7pt}%
+	{\color{headblue}\fontsize{12pt}{14pt}\selectfont\bfseries\MakeUppercase{#1}}\par
+	\vspace{1pt}{\color{black}\hrule height 0.6pt}\par\vspace{4pt}}
+\newif\ifrolehead \roleheadtrue
+\newcommand{\sectionhead}[1]{%
+	\ifrolehead
+		\global\roleheadfalse
+		{\centering\color{headblue}\fontsize{12pt}{14pt}\selectfont\bfseries\MakeUppercase{#1}\par}\vspace{1pt}%
+	\else
+		\blockhead{#1}%
+	\fi}
+\newcommand{\summaryhead}[1]{\blockhead{#1}}
+
+% ---------- Role header ----------
+% dates take a single ASCII hyphen (2021 - 2024): `--` renders as an en-dash that ATS imports drop
+\newcommand{\currentco}{}
+\newcommand{\currentloc}{}
+\newcommand{\company}[2]{\renewcommand{\currentco}{#1}\renewcommand{\currentloc}{#2}}
+\newcommand{\roleline}[3]{\par\needspace{5\baselineskip}\vspace{6pt}%
+	{\bfseries #1#2 \,$\vert$\, \currentco}{, \currentloc}\hfill{\bfseries #3}\par\vspace{1pt}}
+\newcommand{\scopeline}[1]{{\itshape #1}\par\vspace{1pt}}
+
+% ---------- Skills bullet (drawn by hand, not \item, so the bullet checks skip it) ----------
+\newcommand{\skillrow}[2]{{\raggedright\leftskip=1.6em\parindent=-1.0em\textbullet\hspace{0.62em}{\bfseries #1:} #2\par}\vspace{1.5pt}}
+
+% ---------- Tight bullets ----------
+\setlist[itemize]{leftmargin=1.6em, itemsep=1.5pt, parsep=0pt, topsep=2pt, label=\textbullet}
+
+\newcommand{\til}{\textasciitilde}
+
+\begin{document}
+	\thispagestyle{firstpage}
+
+	% ---------- Header ----------
+	{\centering{\fontsize{20pt}{24pt}\selectfont\bfseries Jordan Reyes}\par\vspace{2pt}}
+
+	\sectionhead{Engineering Manager, Surgical Robotics}
+	\begingroup\centering
+	{\normalsize\bfseries People Leadership \,$\vert$\, Robotic Systems Development \,$\vert$\, Design Controls}\par
+	{\small \href{mailto:jordan.reyes@example.com}{jordan.reyes@example.com} \,$\vert$\, 555-019-6620 \,$\vert$\, \href{https://www.linkedin.com/in/jordan-reyes-example/}{linkedin.com/in/jordan-reyes-example} \,$\vert$\, Raleigh, NC}\par
+	\endgroup\vspace{2pt}
+
+	\summaryhead{Executive Summary}
+	Engineering manager with 12 years building hardware products, the last 7 in regulated medical devices and 4 leading teams. Leads 9 mechanical, controls and test engineers developing the arm and instrument drive systems for a soft-tissue surgical robot. Took a team from 3 to 9 engineers while cutting late design changes in half, and has run 2 programs through FDA 510(k) clearance.
+
+	\sectionhead{Leadership Value Proposition}
+	\begin{itemize}
+		\item {\bfseries Building Teams:} Hired 7 engineers in 3 years and wrote the team's career ladder, with 2 promoted to staff level.
+		\item {\bfseries Delivery:} Set quarterly roadmaps with Product and Clinical, shipping 5 of 6 milestones on time.
+		\item {\bfseries Quality \& Compliance:} Owned the drive subsystem's design history and risk files through an FDA audit with zero findings.
+		\item {\bfseries Operating Cadence:} Introduced weekly risk burndown and monthly architecture reviews, giving leadership one view of risk.
+	\end{itemize}
+
+	\sectionhead{Professional Experience}
+
+	\company{Meridian Surgical Robotics}{Durham, NC}
+	\roleline{Engineering Manager,}{ Arm \& Instrument Drive}{2023 - Present}
+	\scopeline{Leads 9 mechanical, controls and test engineers who own the robot arm, instrument drive and sterile interface.}
+	\begin{itemize}
+		\item {\bfseries Team Scale-Up:} Grew the team from 3 to 9 engineers and paired each hire with a mentor, reaching full productivity in 10 weeks.
+		\item {\bfseries Late Changes:} Moved design-for-assembly reviews ahead of prototype builds, cutting late changes from 38 to 17 per program.
+		\item {\bfseries Instrument Drive:} Led a 4-axis instrument drive from concept through verification, meeting 0.1 mm positioning on the first build.
+		\item {\bfseries Clearance:} Delivered the drive subsystem's verification evidence for a 510(k) submission cleared in 5 months.
+	\end{itemize}
+
+	\company{Pinecrest Patient Monitoring}{Cary, NC}
+	\roleline{Lead Mechanical Engineer,}{ Bedside Monitors}{2019 - 2023}
+	\begin{itemize}
+		\item Led a group of 4 engineers redesigning a bedside monitor enclosure, cutting part count 22\% and unit cost \$31.
+		\item Ran drop, ingress and cleaning-agent testing to IEC 60601-1, cutting field returns for cracked housings by 40\%.
+	\end{itemize}
+
+	\company{Brightwater Consumer Electronics}{Atlanta, GA}
+	\roleline{Mechanical Engineer}{}{2014 - 2019}
+	\begin{itemize}
+		\item Designed hinges and enclosures for 3 tablet generations in Creo, holding a 99.2\% first-pass yield.
+		\item Built an Abaqus fatigue model for hinge cycling that replaced 2 rounds of testing and saved 5 weeks per program.
+	\end{itemize}
+
+	\sectionhead{Education \& Certifications}
+	{\bfseries M.S., Mechanical Engineering} \,$\vert$\, Georgia Institute of Technology\par
+	{\bfseries B.S., Mechanical Engineering} \,$\vert$\, North Carolina State University\par
+	\vspace{3pt}
+	{\bfseries Certifications:} Project Management Professional (PMP) \,$\cdot$\, ASQ Certified Reliability Engineer\par
+
+	\sectionhead{Technical Skills}
+	\skillrow{Regulated Development}{ISO 13485, ISO 14971, IEC 60601-1, 21 CFR 820, design history files, risk management, verification and validation, design reviews}
+	\skillrow{Engineering}{Robotic mechanisms, precision motion, enclosure design, design for assembly, GD\&T, fatigue analysis, reliability testing}
+	\skillrow{Tools}{Creo, Abaqus, MATLAB, Python, JMP, Jira, Windchill}
+
+\end{document}

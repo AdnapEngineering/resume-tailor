@@ -75,6 +75,7 @@ resume-tailor/
 ├── LICENSE                            # MIT License
 ├── templates/                         # Optional ATS-verified LaTeX layouts (all get every gate)
 │   ├── ATS_Classic_Resume.tex         #   classic monochrome ATS layout (operations/program manager)
+│   ├── Engineering_Manager_Resume.tex #   people-leadership layout (engineering manager)
 │   ├── Candidate_Name_Resume.tex      #   accented serif layout (software engineer)
 │   ├── Nurse_Example_Resume.tex       #   accented serif layout (critical-care nurse)
 │   ├── Sales_Example_Resume.tex       #   accented serif layout (account executive)
