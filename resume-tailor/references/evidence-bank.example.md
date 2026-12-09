@@ -16,7 +16,8 @@ hiring manager who probes a resume's claims in a screen will find the gap.
 - [How to use this](#how-to-use-this)
 - [Company A — Role / Team](#company-a--role--team)
 - [Company B — Earlier Role](#company-b--earlier-role)
-- [Stack and years](#stack-and-years)
+- [Off-resume evidence (swap-in pool)](#off-resume-evidence-swap-in-pool)
+- [Skills and years](#skills-and-years)
 - [Company / industry exclusions](#company--industry-exclusions)
 - [Open metric gaps — never fill these](#open-metric-gaps--never-fill-these)
 - [Angles: one fact, several true framings](#angles-one-fact-several-true-framings)
@@ -93,7 +94,25 @@ Quoted phrasings are ceilings.
 
 ---
 
-## Stack and years
+## Off-resume evidence (swap-in pool)
+
+Real work that didn't fit on the base resume. A variant can swap one of
+these in for a weaker bullet when a posting asks for it; the gate accepts
+its figures because they're recorded here.
+
+**Company A: Internal developer CLI**
+- **Claim:** Built a Go CLI that scaffolds new services from a template
+  repo, adopted by 5 product teams and cutting new-service setup from two
+  days to under an hour.
+- **Ceiling:** Built and maintained it alone. "Adopted by 5 teams" means 5
+  teams used it for at least one new service, not that it became the
+  company standard.
+- **Do not write:** "company-wide developer platform" or "standardized
+  service creation across engineering."
+
+---
+
+## Skills and years
 
 <!-- CUSTOMIZE: Categorize every technology into one of three tiers:
 1. Verified production surface (can appear in summary, bullets, and skills table)
@@ -126,9 +145,9 @@ at Company B).
 
 <!-- CUSTOMIZE: Note any companies or industries you skip in step 2 of the workflow,
 or write "None." -->
-- Default: flag and confirm before building variants for excluded companies
-  unless the posting comes directly from the user's pre-approved job
-  prospects list.
+- Defense contractors (e.g. `Acme Defense`): mirrored in `excluded_companies`
+  in `config.json`. The skill flags a hit and asks before building a
+  variant, unless the user explicitly queued that job.
 
 ---
 
