@@ -1,0 +1,114 @@
+% ATS_Classic_Resume.tex — Classic Monochrome ATS Base Resume Template
+% Clean, single-column, black-and-white ATS layout with full check_variant.py gate support.
+% Copy to ~/Documents/resumes/<First_Last>_Resume.tex and customize with your background.
+
+\documentclass[10.5pt,letterpaper]{article}
+
+\usepackage[hmargin=0.55in,top=0.55in,bottom=0.55in,headheight=14pt,headsep=12pt]{geometry}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+\usepackage{tabularx}
+\usepackage{calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{microtype}
+\pdfgentounicode=1
+\emergencystretch=1.5em
+% Prevent tool and domain keywords from hyphenating across line breaks (which splits them in ATS text extraction)
+\hyphenation{Salesforce Snowflake Looker Airtable Asana Tableau Zendesk NetSuite Workday onboarding throughput}
+
+\linespread{1.06}
+\setlength{\parindent}{0pt}
+\raggedbottom
+
+\hypersetup{
+	pdftitle={Taylor Morgan --- Operations \& Program Manager},
+	pdfauthor={Taylor Morgan}
+}
+
+% ---------- Page style: clean page 1; minimal text-only header on p.2+ ----------
+\fancypagestyle{firstpage}{%
+	\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
+}
+\fancypagestyle{contpage}{%
+	\fancyhf{}\renewcommand{\headrulewidth}{0.4pt}%
+	\fancyhead[L]{\small\bfseries Taylor Morgan \normalfont\,$\vert$\, taylor.morgan@example.com}%
+	\fancyhead[R]{\small Page \thepage}%
+}
+\pagestyle{contpage}
+
+% ---------- Left-aligned section head with crisp full-width bottom rule ----------
+\newcommand{\sectionhead}[1]{%
+	\par\needspace{4\baselineskip}\vspace{9pt}%
+	{\fontsize{11.5pt}{14pt}\selectfont\bfseries #1}\par
+	\vspace{2pt}\hrule height 0.5pt\relax
+	\par\vspace{5pt}}
+
+% ---------- Role header ----------
+% \company{NAME}{Location}   \roleline{Title}{extra}{dates}
+% dates take a single ASCII hyphen (08/2023 - 06/2026): `--` renders as an en-dash that ATS imports drop
+\newcommand{\company}[2]{\par\needspace{5\baselineskip}\vspace{6pt}{\textbf{#1}\hfill #2}\par\vspace{1pt}}
+\newcommand{\roleline}[3]{{\textit{#1#2}\hfill #3}\par\vspace{2pt}}
+\newcommand{\scopeline}[1]{{\small\textit{#1}}\par\vspace{1pt}}
+
+% ---------- Tight ATS-safe bullets ----------
+\setlist[itemize]{leftmargin=1.15em, itemsep=3pt, parsep=0pt, topsep=3pt, label=\textbullet}
+
+\newcommand{\til}{\textasciitilde}
+
+\begin{document}
+	\thispagestyle{firstpage}
+
+	% ---------- Header ----------
+	\begin{flushleft}
+		{\fontsize{18pt}{21pt}\selectfont\bfseries Taylor Morgan}\\[3pt]
+		{\small Austin, TX \,$\cdot$\, Open to remote \,$\vert$\, 555-018-4410 \,$\vert$\,
+			\href{mailto:taylor.morgan@example.com}{taylor.morgan@example.com} \,$\vert$\,
+			\href{https://www.linkedin.com/in/taylor-morgan-example/}{linkedin.com/in/taylor-morgan-example}}
+	\end{flushleft}
+
+	\sectionhead{Operations \& Program Manager}
+	\begingroup
+	{\normalsize\bfseries Business Operations (SQL \,$\cdot$\, Salesforce) \,$\vert$\, Process Redesign \,$\vert$\, Cross-Functional Delivery}\par
+	\endgroup\vspace{4pt}
+
+	Operations and program manager with 7 years of experience running cross-functional delivery, vendor transitions, and reporting infrastructure for B2B software and logistics teams. Cut customer onboarding cycle time 32\% across 180+ mid-market accounts, automated weekly executive KPI reporting to save 12 hours per week, and delivered a 6-team billing migration on schedule with zero invoice errors.
+
+	\sectionhead{Skills \& Tools}
+	\begingroup\fontsize{10pt}{12pt}\selectfont
+	\renewcommand{\arraystretch}{1.15}
+	\noindent\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{\widthof{\bfseries Program Delivery}}@{\hspace{10pt}}>{\raggedright\arraybackslash}X@{}}
+		Program Delivery & Roadmap planning, risk tracking, vendor onboarding, SLA management, launch readiness, post-mortems\\
+		Operations & Workflow redesign, capacity planning, SOP documentation, change management, quarterly planning\\
+		Analytics & SQL (Snowflake, PostgreSQL), Excel/Google Sheets, Looker, Tableau, KPI dashboarding, funnel analysis\\
+		Systems & Salesforce, Jira, Asana, Airtable, Zendesk, NetSuite\\
+	\end{tabularx}\par
+	\endgroup
+
+	\sectionhead{Professional Experience}
+
+	\company{Cedarline Logistics Software}{Austin, TX (remote)}
+	\roleline{Senior Operations Manager,}{ Customer Delivery}{04/2023 - Present}
+	\roleline{Operations Manager,}{ Business Operations}{05/2021 - 04/2023}
+	\begin{itemize}
+		\item {\bfseries Onboarding Redesign:} Rebuilt the implementation handoff between sales, solutions, and support in Salesforce and Asana, cutting median customer onboarding time 32\% across 180+ mid-market accounts.
+		\item {\bfseries Billing Migration:} Led the 6-team cutover from legacy invoicing to NetSuite (VP-led finance modernization), coordinating data validation and parallel runs to ship on schedule with zero invoice errors across 1,200+ active subscriptions.
+		\item {\bfseries Reporting Automation:} Replaced 14 manual Monday spreadsheets with Snowflake SQL views and Looker dashboards, saving 12 hours per week across operations and finance while exposing stalled renewals 30 days earlier.
+		\item {\bfseries Support Operations:} Audited 9,000+ Zendesk tickets to isolate top setup blockers, published 25 self-serve runbooks, and lowered onboarding ticket volume 24\% over two quarters.
+		\item {\bfseries Capacity Planning:} Built a quarterly staffing and utilization model in Excel linked to Salesforce pipeline stages, keeping implementation backlog under 10 business days during 45\% year-over-year account growth.
+	\end{itemize}
+
+	\company{Harborview Supply Co.}{Austin, TX}
+	\roleline{Operations Analyst}{}{06/2019 - 04/2021}
+	\begin{itemize}
+		\item Tracked carrier on-time delivery and warehouse throughput across 4 regional hubs in SQL and Tableau, identifying routing delays that cut late shipments 16\% in 9 months.
+		\item Standardized vendor scorecards and quarterly business reviews for 22 packaging suppliers, negotiating SLA credits that recovered \$140K in annual freight spend.
+	\end{itemize}
+
+	\sectionhead{Education}
+	{\bfseries Bachelor of Business Administration, Operations Management} \,$\vert$\, University of Texas at Austin \,$\vert$\, Austin, TX\par
+
+\end{document}

@@ -109,12 +109,18 @@ moving on.
      working resume to the template. See "Your own layout" below for what
      changes.
    - **Not LaTeX:** offer two options. (A) Recreate their current look in
-     LaTeX, as close as practical. (B) Start from the bundled layout in the
-     repo checkout's `templates/` (one level above this skill folder): it
-     gets every mechanical check. Pick the closest sample
-     (`Candidate_Name_Resume.tex` software engineer,
-     `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`), keep its macros,
-     and replace all its content, section names included.
+     LaTeX, as close as practical. (B) Start from a bundled layout in the
+     repo checkout's `templates/` (one level above this skill folder): both
+     layouts use the same macros and get every mechanical check. Let the user
+     pick a style:
+     - **Classic monochrome ATS** (`ATS_Classic_Resume.tex`): plain
+       black-and-white sans-serif layout with left-aligned headings and
+       full-width rules.
+     - **Accented serif** (`Candidate_Name_Resume.tex` software engineer,
+       `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`): serif layout
+       with a top accent bar and centered ruled headings.
+     Keep the chosen template's macros and replace all its content, section
+     names included.
    Either way, copy facts exactly as given: no new claims, no re-rounded
    numbers. Save it as `<output_dir>/<First_Last>_Resume.tex`, compile it,
    show the PDF, then rerun `init_profile.py --resume <that .tex>`: it fills
