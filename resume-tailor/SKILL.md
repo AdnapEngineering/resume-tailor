@@ -102,8 +102,13 @@ moving on.
    `config.json`, `evidence-bank.md` and `recent-applications.md` to the
    profile folder (never overwriting without `--force`). Read the drafted
    bank back to the user: the any-format reader is a heuristic, so fix any
-   employer, role or bullet it split wrong. If it found no bullets, draft
-   the bank with the user from the resume text instead.
+   employer, role or bullet it split wrong.
+   - **It found no bullets, or says the PDF has two columns:** don't draft
+     the bank from this file or patch the draft by hand. A sidebar PDF reads
+     with its columns mixed together, and a PDF exported from a browser or
+     design tool often has no bullet marks in its text. Do step 3 first,
+     then rerun `init_profile.py` on the new `.tex`: it drafts the bank from
+     that (an empty bank is replaced, never kept).
 3. **A LaTeX base resume.** Tailoring edits and gates a `.tex` file.
    - **Already LaTeX, in their own layout:** keep it. Don't convert a
      working resume to the template. See "Your own layout" below for what
@@ -122,9 +127,11 @@ moving on.
      Keep the chosen template's macros and replace all its content, section
      names included.
    Either way, copy facts exactly as given: no new claims, no re-rounded
-   numbers. Save it as `<output_dir>/<First_Last>_Resume.tex`, compile it,
-   show the PDF, then rerun `init_profile.py --resume <that .tex>`: it fills
-   in `base_resume` and keeps the evidence bank.
+   numbers. Copy them from the resume text the user sees (the PDF's pages),
+   not from the mixed-up text layer of a two-column PDF. Save it as
+   `<output_dir>/<First_Last>_Resume.tex`, compile it, show the PDF, then
+   rerun `init_profile.py --resume <that .tex>`: it fills in `base_resume`
+   and drafts the evidence bank, or keeps the one step 2 drafted.
 4. **Interview for the evidence bank.** This is the step that keeps every
    later variant honest, so don't skip it. Go one employer at a time, a few
    bullets per message. For each bullet ask: what part was the user's own

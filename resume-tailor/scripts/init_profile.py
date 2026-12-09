@@ -281,6 +281,39 @@ def pdf_to_lines(path):
     return [" ".join(l.split()) for l in r.stdout.splitlines()]
 
 
+def pdf_is_multi_column(path):
+    """True when page 1 has two text columns side by side (a sidebar layout).
+    pdftotext reads such a page across both columns, so sidebar lines land in
+    the middle of the experience section and the draft can't be trusted.
+    A column gutter is an x position that many text lines end before and
+    many start after, with few lines crossing it; a one-column resume's
+    full-width bullets cross every candidate."""
+    import subprocess
+    r = subprocess.run(["pdftotext", "-bbox-layout", "-f", "1", "-l", "1", path, "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    pm = re.search(r'<page width="([\d.]+)"', r.stdout)
+    if r.returncode != 0 or not pm:
+        return False
+    width = float(pm.group(1))
+    lines = [tuple(float(v) for v in m.groups()) for m in re.finditer(
+        r'<line xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)"', r.stdout)]
+    if len(lines) < 8:
+        return False
+    for step in range(20, 81):
+        x = width * step / 100
+        left = [b for b in lines if b[2] <= x]
+        right = [b for b in lines if b[0] >= x]
+        crossing = len(lines) - len(left) - len(right)
+        if len(left) < 4 or len(right) < 4 or crossing > 0.15 * len(lines):
+            continue
+        # side by side, not a header above a body: the columns share vertical space
+        top, bottom = max(min(b[1] for b in left), min(b[1] for b in right)), \
+            min(max(b[3] for b in left), max(b[3] for b in right))
+        if bottom - top > 0.3 * (max(b[3] for b in lines) - min(b[1] for b in lines)):
+            return True
+    return False
+
+
 def heading_of(line):
     t = re.sub(r"^#+\s*", "", line).strip().strip(":").strip()
     if line.startswith("#") or (t.isupper() and 2 < len(t) < 40 and not DATE.search(t)):
@@ -475,6 +508,13 @@ index, and the evidence bank still sets the ceiling on every reused line.
 """
 
 
+def is_empty_draft(path):
+    """An evidence bank with no claims in it: a draft from a resume the reader
+    couldn't split. A rerun replaces it instead of keeping it."""
+    with open(path, encoding="utf-8") as f:
+        return "**Claim:**" not in f.read()
+
+
 def write(path, text, force, label):
     if os.path.exists(path) and not force:
         print(f"  kept     {path} (already exists; --force overwrites)")
@@ -534,16 +574,28 @@ def main():
         write(cfg_path, json.dumps(cfg, indent=2) + "\n", True, "wrote")
 
     n_bullets = sum(len(c["bullets"]) for c in parsed["companies"])
-    write(os.path.join(prof, "evidence-bank.md"), build_evidence_bank_draft(parsed, src_path),
-          a.force, "drafted")
+    multi_col = src_path.lower().endswith(".pdf") and pdf_is_multi_column(src_path)
+    bank = os.path.join(prof, "evidence-bank.md")
+    if not n_bullets:
+        # An empty draft would only block the rerun on the .tex (which never
+        # overwrites a bank without --force), so write none.
+        print(f"  skipped  {bank} (no bullets found; nothing to draft)")
+    else:
+        write(bank, build_evidence_bank_draft(parsed, src_path),
+              a.force or (os.path.exists(bank) and is_empty_draft(bank)), "drafted")
     write(os.path.join(prof, "recent-applications.md"), RECENT_APPS, a.force, "wrote")
 
     print(f"\nRead {base_name} ({'template LaTeX' if is_template else 'any-format reader'}): "
           f"{len(parsed['companies'])} employer(s), {n_bullets} bullet(s).")
-    if not n_bullets:
+    if multi_col:
+        print("  This PDF has two columns side by side (a sidebar layout). Its text comes out with the\n"
+              "  columns mixed together, so don't trust this draft: convert the resume to LaTeX first,\n"
+              "  then run init_profile.py --resume <that .tex> to draft the evidence bank from it.")
+    elif not n_bullets:
         print("  Found no bullets. Check that experience sits under a heading like 'Experience' and each "
-              "achievement starts with a bullet (-, *, •) or \\item; or ask your agent to draft the evidence bank "
-              "with you instead.")
+              "achievement starts with a bullet (-, *, •) or \\item. PDFs exported from a browser or design "
+              "tool often carry no bullet marks in their text: convert the resume to LaTeX first, then "
+              "run init_profile.py --resume <that .tex>.")
     if parsed["skills_only_detected"]:
         print(f"Skills in your skills section but no bullet (review for skills_only): "
               f"{', '.join(parsed['skills_only_detected'][:12])}")
@@ -554,7 +606,7 @@ def main():
         print("     (keeping your own look, or using templates/ATS_Classic_Resume.tex for a plain")
         print("     black-and-white ATS layout or templates/Candidate_Name_Resume.tex for the accented")
         print("     layout), then run init_profile.py --resume <that .tex>: it fills in base_resume")
-        print("     and keeps your evidence bank.")
+        print("     and drafts your evidence bank, or keeps the one already drafted.")
         step += 1
     print(f"  {step}. Fill in the Ceiling / Do not write notes in {os.path.join(prof, 'evidence-bank.md')}.")
     print("     Easiest: ask your agent to \"interview me to fill in my resume-tailor evidence bank\".")

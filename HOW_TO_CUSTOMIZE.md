@@ -28,6 +28,8 @@ It reads your resume and writes to the profile folder:
 
 Existing files are never overwritten unless you pass `--force`. Outside the bundled template, the reader works from section headings ("Experience", "Skills"…) and bullet markers, so give the drafted bank a quick read and fix anything it split wrong.
 
+**Two-column or designed PDF?** If the reader finds no bullets, or says your PDF has two columns side by side, skip the evidence bank for now (none is written) and do Step 2 first. A sidebar layout's text comes out with the columns mixed together, and PDFs exported from a browser or design tool often carry no bullet marks. Running `init_profile.py` on the LaTeX version then drafts the bank from it.
+
 ---
 
 ## Step 2: Have a LaTeX Base Resume
