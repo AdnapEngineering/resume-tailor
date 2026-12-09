@@ -377,14 +377,6 @@ def summary_of(body):
     return " ".join(text.split())
 
 
-def skill_rows(body):
-    return "\n".join(
-        " ".join(r.split())
-        for tab in re.findall(r"\\begin\{tabularx\}.*?\\end\{tabularx\}", body, re.S)
-        for r in tab.split("\\\\")
-    )
-
-
 def plain(s):
     s = re.sub(r"\\(textbf|textit|emph|texttt|href\{[^}]*\})\{([^}]*)\}", r"\2", s)
     return s

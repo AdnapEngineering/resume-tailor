@@ -253,16 +253,6 @@ def find_board_url(company, title):
     return None
 
 
-def read_pipeline_review(folder):
-    """Optional: a job-search pipeline may leave pipeline_review.md with a
-    "Company / title: <company> / <title>" line; use it to fill --company/--title."""
-    p = folder / "pipeline_review.md"
-    if not p.exists():
-        return None, None
-    m = re.search(r"Company / title:\s*(.+?)\s*/\s*(.+)", p.read_text(encoding="utf-8"))
-    return (m.group(1).strip(), m.group(2).strip()) if m else (None, None)
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("target", help="posting URL or company folder")
@@ -283,9 +273,7 @@ def main():
             print(f"NOT CHECKED: no URL on line 1 of {jd}")
             sys.exit(3)
         url = m.group(0)
-        pc, pt = read_pipeline_review(folder)
-        a.company = a.company or pc or folder.name.split("_")[0]
-        a.title = a.title or pt
+        a.company = a.company or folder.name.split("_")[0]
 
     try:
         res = ashby(url) or lever(url) or greenhouse(url, a.company)
