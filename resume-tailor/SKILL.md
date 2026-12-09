@@ -30,9 +30,10 @@ mostly re-ordering and re-pointing. A good pass rewrites few bullets.
 `~/.config/resume-tailor/` (or `$RESUME_TAILOR_HOME` when set). Never write
 personal files into the skill folder: it may be a public git checkout.
 - `config.json`: `base_resume`, `output_dir`, `variant_filename`,
-  `max_pages`, and the scope lists (`skills_only`, `off_surface`,
+  `max_pages`, the scope lists (`skills_only`, `off_surface`,
   `do_not_write`, `custom_scope_fails`, `tagline_parts`,
-  `excluded_companies`, `forbidden_sections`, `misspelled`). Read it first:
+  `excluded_companies`, `forbidden_sections`, `misspelled`), and
+  `layout_notes`, the hand upkeep the base layout needs. Read it first:
   it says where the user's files live and what the gate enforces.
 - `evidence-bank.md`: every claim the candidate can make, each with its
   attribution ceiling, the verified skills, and a requirement→evidence
@@ -89,8 +90,19 @@ base-level problem, flag it as a base-resume change for the user to decide.
 ## First run
 
 Run this when the profile is missing, `--check-setup` fails, or the user
-asks to set up the skill. Go one step at a time and confirm each before
-moving on.
+asks to set up the skill. Go one step at a time. **Each step ends at a
+checkpoint: show its result, ask the question, and stop until the user
+answers.** Don't run on into the next step in the same turn, even when it
+looks obvious; a first setup that runs five steps on one answer leaves the
+user approving work they never saw. The checkpoints:
+
+| Step | Show | Ask |
+|---|---|---|
+| 1 Tools | what `--check-setup` found, any install line | OK to install / continue? |
+| 2 Draft | employers, roles and bullet count the reader found | anything split wrong or missing? |
+| 3 Base | the layout options (before building), then the compiled PDF next to the original, with every change from the original listed | which option? then: does this match, and are the listed changes OK? |
+| 4 Interview | one employer's bullets at a time | the questions below |
+| 5 Verify | the gate result on the base | fix, or accept (with the reason)? |
 
 1. **Tools.** Run `python3 <skill>/scripts/check_variant.py --check-setup`.
    A missing `pdflatex`, `pdfinfo` or `pdftotext` gets the install line for
@@ -113,33 +125,52 @@ moving on.
    - **Already LaTeX, in their own layout:** keep it. Don't convert a
      working resume to the template. See "Your own layout" below for what
      changes.
-   - **Not LaTeX:** offer two options. (A) Recreate their current look in
-     LaTeX, as close as practical. (B) Start from a bundled layout in the
-     repo checkout's `templates/` (one level above this skill folder): both
-     layouts use the same macros and get every mechanical check. Let the user
-     pick a style:
-     - **Classic monochrome ATS** (`ATS_Classic_Resume.tex`): plain
-       black-and-white sans-serif layout with left-aligned headings and
-       full-width rules.
-     - **Accented serif** (`Candidate_Name_Resume.tex` software engineer,
-       `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`): serif layout
-       with a top accent bar and centered ruled headings.
-     - **Sidebar two-column** (`Sidebar_Two_Column_Resume.tex`): colored
-       header band, shaded left sidebar for the summary and skills,
-       experience in the main column.
-     For (A) with a sidebar or two-column resume, start from the sidebar
-     template and restyle it (colors, fonts, widths, section names) rather
-     than building a layout from nothing. Whatever you build, keep the forms
-     in HOW_TO_CUSTOMIZE.md "What the checks read", and keep page breaks
-     automatic: no `\clearpage` marker between column blocks.
-     Keep the chosen template's macros and replace all its content, section
-     names included.
-   Either way, copy facts exactly as given: no new claims, no re-rounded
-   numbers. Copy them from the resume text the user sees (the PDF's pages),
-   not from the mixed-up text layer of a two-column PDF. Save it as
-   `<output_dir>/<First_Last>_Resume.tex`, compile it, show the PDF, then
-   rerun `init_profile.py --resume <that .tex>`: it fills in `base_resume`
-   and drafts the evidence bank, or keeps the one step 2 drafted.
+   - **Not LaTeX:** offer these options, and say what each costs:
+     - (A) **Recreate their current look exactly**, as close as practical.
+       For a sidebar or two-column resume, start from the sidebar template
+       below and restyle it (colors, fonts, widths, section names) rather
+       than building a layout from nothing.
+     - (B) **Keep the look in one column**: same colors, fonts and header,
+       with any sidebar content (skills, summary, education) moved into the
+       single column. Offer this whenever the current resume has two
+       columns or a sidebar, and say why plainly: many ATS imports read a
+       two-column page line by line across both columns, so sidebar text
+       lands inside the experience bullets. If you saw that in the PDF's
+       text layer, say so. Don't offer (A) for a two-column resume without
+       that sentence next to it.
+     - (C) **Start from a bundled layout** in the repo checkout's
+       `templates/` (one level above this skill folder): every bundled
+       layout gets every mechanical check. Let the user pick a style:
+       - **Classic monochrome ATS** (`ATS_Classic_Resume.tex`): plain
+         black-and-white sans-serif layout with left-aligned headings and
+         full-width rules.
+       - **Accented serif** (`Candidate_Name_Resume.tex` software engineer,
+         `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`): serif
+         layout with a top accent bar and centered ruled headings.
+       - **Sidebar two-column** (`Sidebar_Two_Column_Resume.tex`): colored
+         header band, shaded left sidebar for the summary and skills,
+         experience in the main column.
+       Keep the chosen template's macros and replace all its content,
+       section names included.
+     Whatever you build, keep the forms in HOW_TO_CUSTOMIZE.md "What the
+     checks read", and keep page breaks automatic: no `\clearpage` marker
+     between column blocks.
+   Whichever option, copy facts exactly as given: no new claims, no
+   re-rounded numbers. Copy them from the resume text the user sees (the
+   PDF's pages), not from the mixed-up text layer of a two-column PDF. Save
+   it as `<output_dir>/<First_Last>_Resume.tex`, compile it, and rerun
+   `init_profile.py --resume <that .tex>`: it fills in `base_resume` and
+   drafts the evidence bank, or keeps the one step 2 drafted. At the
+   checkpoint, show the PDF next to the original and list every change from
+   the original, however small, for the user to approve: reworded text,
+   merged or split lines, dropped icons, and the one change the gate
+   requires (date ranges with a plain `-`, since an en-dash breaks some ATS
+   imports).
+   If the layout still needs upkeep a variant must repeat by hand (a manual
+   page break between column blocks, a fixed-height box that holds only so
+   many lines), write it into `layout_notes` in `config.json` (one plain
+   sentence each) and as a comment at the top of the base `.tex`: step 8 of
+   every tailoring run applies it.
 4. **Interview for the evidence bank.** This is the step that keeps every
    later variant honest, so don't skip it. Go one employer at a time, a few
    bullets per message. For each bullet ask: what part was the user's own
@@ -343,7 +374,9 @@ cp "$BASE" "./$VARIANT"
 #                       a keyword left as a coverage gap goes in as "# gap: <keyword>",
 #                       an unanswered ask as "# ask: <keyword>" (step 5 triage)
 # add a lineage comment at the top of the .tex: base path, posting URL, date
-# apply the approved edits with Edit, one section at a time, then:
+# apply the approved edits with Edit, one section at a time, then
+# apply each of the config's layout_notes (e.g. move the page-break marker
+# to follow the bullets that moved), then:
 python3 <skill>/scripts/check_variant.py "$VARIANT" --base "$BASE" --keywords keywords.txt
 ```
 
