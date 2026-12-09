@@ -31,75 +31,6 @@ Most AI resume tailoring fails in four predictable ways:
 
 ---
 
-## Your data stays out of the repo
-
-Everything personal lives in a **profile folder** outside the skill folder:
-
-```text
-~/.config/resume-tailor/        (or $RESUME_TAILOR_HOME, or gitignored .resume-tailor/ with --local)
-├── config.json                 # your paths, page limit, and scope lists
-├── evidence-bank.md            # your verified claims and their ceilings
-└── recent-applications.md      # the applications you've sent
-```
-
-So you can fork the repo, `git pull` updates, or open pull requests without ever committing your career history. Your resumes stay in `~/Documents/resumes/` (or `.resume-tailor/resumes/` in workspace-sandboxed `--local` mode, or wherever `output_dir` points).
-
----
-
-## Updating
-
-```bash
-cd resume-tailor && git pull
-```
-
-Your profile folder is outside the repo, so an update never touches your evidence bank, config, or application history, and never conflicts with them. If an update adds a config key, the built-in default applies until you set it.
-
----
-
-## What leaves your machine
-
-- **The job posting** you give it is fetched from its URL (or you paste the text).
-- **The application form** is read from the job board's public API (Greenhouse, Lever, Ashby) by `check_application.py`. Nothing is submitted, and no personal data is sent.
-- **Your resume, evidence bank and config** stay in local files. What your agent itself sends to its model provider (Google for Antigravity, Anthropic for Claude Code, OpenAI for Codex) follows that agent's own terms, as with any file it reads.
-
-The skill also refuses to invent: every line on a tailored resume has to trace to your evidence bank, and requirements you don't meet are reported as gaps, never written in.
-
----
-
-## Repository Structure
-
-```text
-resume-tailor/
-├── README.md                          # Overview, prerequisites, and quickstart
-├── HOW_TO_CUSTOMIZE.md                # Setting up your profile, with examples per career
-├── LICENSE                            # MIT License
-├── .agents/                           # Workspace skill discovery for Antigravity (agy) and Codex
-├── .claude/                           # Workspace skill discovery for Claude Code
-├── examples/                          # A full worked run: posting, proposal, tailored PDF, gate output
-├── tests/                             # End-to-end tests (python3 -m unittest discover -s tests)
-└── resume-tailor/                     # Self-contained skill folder (also works linked globally)
-    ├── SKILL.md                       # Main skill workflow, first-run setup, and non-negotiable rules
-    ├── config.example.json            # Reference copy of the config keys (your real one is in the profile)
-    ├── templates/                     # Optional ATS-verified LaTeX layouts (all get every gate)
-    │   ├── ATS_Classic_Resume.tex         #   classic monochrome ATS layout (operations/program manager)
-    │   ├── Engineering_Manager_Resume.tex #   people-leadership layout (engineering manager)
-    │   ├── Candidate_Name_Resume.tex      #   accented serif layout (software engineer)
-    │   ├── Nurse_Example_Resume.tex       #   accented serif layout (critical-care nurse)
-    │   ├── Sales_Example_Resume.tex       #   accented serif layout (account executive)
-    │   └── Sidebar_Two_Column_Resume.tex  #   header band + sidebar two-column layout (software engineer)
-    ├── references/
-    │   ├── bullet-craft.md            # Register, sentence shape, verb ceiling, banlist, ATS rules, 4 gates
-    │   ├── evidence-bank.example.md   # A filled-in example evidence bank
-    │   ├── recent-applications.example.md  # A filled-in example applications index
-    │   └── fetching.md                # Fallback steps when a job posting URL blocks automated fetches
-    └── scripts/
-        ├── init_profile.py            # Drafts your profile from any resume (.tex, .docx, .pdf, .md, .txt)
-        ├── check_variant.py           # Mechanical compiler + ATS/scope/metric/shape verification gate
-        └── check_application.py       # Reads the application form: cover letter field, written questions
-```
-
----
-
 ## Prerequisites
 
 - **Python 3.10+** (standard library only; no third-party Python packages required)
@@ -183,6 +114,31 @@ It reports missing tools, a missing config or base resume, and how many evidence
 
 ---
 
+## Your data stays out of the repo
+
+Everything personal lives in a **profile folder** outside the skill folder:
+
+```text
+~/.config/resume-tailor/        (or $RESUME_TAILOR_HOME, or gitignored .resume-tailor/ with --local)
+├── config.json                 # your paths, page limit, and scope lists
+├── evidence-bank.md            # your verified claims and their ceilings
+└── recent-applications.md      # the applications you've sent
+```
+
+So you can fork the repo, `git pull` updates, or open pull requests without ever committing your career history. Your resumes stay in `~/Documents/resumes/` (or `.resume-tailor/resumes/` in workspace-sandboxed `--local` mode, or wherever `output_dir` points).
+
+---
+
+## What leaves your machine
+
+- **The job posting** you give it is fetched from its URL (or you paste the text).
+- **The application form** is read from the job board's public API (Greenhouse, Lever, Ashby) by `check_application.py`. Nothing is submitted, and no personal data is sent.
+- **Your resume, evidence bank and config** stay in local files. What your agent itself sends to its model provider (Google for Antigravity, Anthropic for Claude Code, OpenAI for Codex) follows that agent's own terms, as with any file it reads.
+
+The skill also refuses to invent: every line on a tailored resume has to trace to your evidence bank, and requirements you don't meet are reported as gaps, never written in.
+
+---
+
 ## What `check_variant.py` Enforces
 
 When you (or the agent) run:
@@ -209,6 +165,49 @@ It checks:
 | **`layout`** | WARN | In a LaTeX layout other than the bundled template, lists the checks that couldn't run (the two marked *template layout* above) so nothing passes silently. |
 
 A WARN you've reviewed on your base and that comes from your layout itself (say, a tagline set as pills the `no-wrap` check can't isolate) can be listed under `accepted_warnings` in `config.json` with its reason. It then prints as `[ACCEPTED]`, so the base gates clean and any new WARN stands out.
+
+---
+
+## Repository Structure
+
+```text
+resume-tailor/
+├── README.md                          # Overview, prerequisites, and quickstart
+├── HOW_TO_CUSTOMIZE.md                # Setting up your profile, with examples per career
+├── LICENSE                            # MIT License
+├── .agents/                           # Workspace skill discovery for Antigravity (agy) and Codex
+├── .claude/                           # Workspace skill discovery for Claude Code
+├── examples/                          # A full worked run: base resume, posting, proposal, tailored PDF, gate output
+├── tests/                             # End-to-end tests (python3 -m unittest discover -s tests)
+└── resume-tailor/                     # Self-contained skill folder (also works linked globally)
+    ├── SKILL.md                       # Main skill workflow, first-run setup, and non-negotiable rules
+    ├── config.example.json            # Reference copy of the config keys (your real one is in the profile)
+    ├── templates/                     # Optional ATS-verified LaTeX layouts (all get every gate)
+    │   ├── ATS_Classic_Resume.tex         #   classic monochrome ATS layout (operations/program manager)
+    │   ├── Engineering_Manager_Resume.tex #   people-leadership layout (engineering manager)
+    │   ├── Candidate_Name_Resume.tex      #   accented serif layout (software engineer)
+    │   └── Sidebar_Two_Column_Resume.tex  #   header band + sidebar two-column layout (software engineer)
+    ├── references/
+    │   ├── bullet-craft.md            # Register, sentence shape, verb ceiling, banlist, ATS rules, 4 gates
+    │   ├── evidence-bank.example.md   # A filled-in example evidence bank
+    │   ├── recent-applications.example.md  # A filled-in example applications index
+    │   ├── fetching.md                # Fallback steps when a job posting URL blocks automated fetches
+    │   └── first-run.md               # Setup steps the agent follows on first run, and the forms the gate reads
+    └── scripts/
+        ├── init_profile.py            # Drafts your profile from any resume (.tex, .docx, .pdf, .md, .txt)
+        ├── check_variant.py           # Mechanical compiler + ATS/scope/metric/shape verification gate
+        └── check_application.py       # Reads the application form: cover letter field, written questions
+```
+
+---
+
+## Updating
+
+```bash
+cd resume-tailor && git pull
+```
+
+Your profile folder is outside the repo, so an update never touches your evidence bank, config, or application history, and never conflicts with them. If an update adds a config key, the built-in default applies until you set it.
 
 ---
 

@@ -1,6 +1,6 @@
 # Proposed changes: Ledgerly, Senior Account Executive, Finance & Operations
 
-*This is the approval step (SKILL.md step 6). The skill shows a proposal like this and writes nothing until the user approves. Base: `resume-tailor/templates/Sales_Example_Resume.tex`.*
+*This is the approval step (SKILL.md step 6). The skill shows a proposal like this and writes nothing until the user approves. Base: [`examples/Sam_Okafor_Resume.tex`](../Sam_Okafor_Resume.tex).*
 
 **Thesis:** Lead with selling to finance buyers. Sam already sells workflow software to finance teams and multi-threads into finance; the base buries both.
 

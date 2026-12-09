@@ -50,8 +50,7 @@ before anything else.
 is the directory containing this `SKILL.md`, e.g. `resume-tailor/`):
 - [`templates/`](./templates/): bundled ATS-verified LaTeX layouts
   (`ATS_Classic_Resume.tex`, `Engineering_Manager_Resume.tex`,
-  `Candidate_Name_Resume.tex`, `Nurse_Example_Resume.tex`,
-  `Sales_Example_Resume.tex`, `Sidebar_Two_Column_Resume.tex`).
+  `Candidate_Name_Resume.tex`, `Sidebar_Two_Column_Resume.tex`).
 - [`references/bullet-craft.md`](./references/bullet-craft.md): register, sentence shape, verb ceiling,
   banlist, metrics, tagline parts, skills-section rules, ATS rules, and the
   four gates. Read it before rewriting any bullet.
@@ -59,6 +58,8 @@ is the directory containing this `SKILL.md`, e.g. `resume-tailor/`):
   [`references/recent-applications.example.md`](./references/recent-applications.example.md): filled-in examples of the two
   profile files, for reference only. Never treat them as the user's facts.
 - [`references/fetching.md`](./references/fetching.md): what to do when a posting won't load.
+- [`references/first-run.md`](./references/first-run.md): the setup steps, the forms the
+  gate reads in a base `.tex`, and how other LaTeX layouts are read.
 - [`scripts/init_profile.py`](./scripts/init_profile.py): drafts the profile from the user's resume in
   any format (LaTeX, `.docx`, PDF, Markdown, text).
 - [`scripts/check_variant.py`](./scripts/check_variant.py): the mechanical gates (step 8) and
@@ -95,153 +96,23 @@ base-level problem, flag it as a base-resume change for the user to decide.
 
 ## First run
 
-Run this when the profile is missing, `--check-setup` fails, or the user
-asks to set up the skill. Go one step at a time. **Each step ends at a
-checkpoint: show its result, ask the question, and stop until the user
-answers.** Don't run on into the next step in the same turn, even when it
-looks obvious; a first setup that runs five steps on one answer leaves the
-user approving work they never saw. The checkpoints:
+When the profile folder or `config.json` is missing, `--check-setup` fails,
+or the user asks to set up the skill, read
+[`references/first-run.md`](./references/first-run.md) and follow it. It
+runs five steps (tools, profile draft, LaTeX base, evidence-bank interview,
+verify), and **each step ends at a checkpoint: show its result, ask, and
+stop until the user answers.** The interview can stop partway: note which
+employers are done and resume there next time. `--check-setup` counts the
+remaining TODOs.
 
-| Step | Show | Ask |
-|---|---|---|
-| 1 Tools | what `--check-setup` found, any install line | OK to install / continue? |
-| 2 Draft | employers, roles and bullet count the reader found | anything split wrong or missing? |
-| 3 Base | the layout options (before building), then the compiled PDF next to the original, with every change from the original listed | which option? then: does this match, and are the listed changes OK? |
-| 4 Interview | one employer's bullets at a time | the questions below |
-| 5 Verify | the gate result on the base | fix, or accept (with the reason)? |
-
-1. **Tools.** Run `python3 <skill>/scripts/check_variant.py --check-setup`.
-   A missing `pdflatex`, `pdfinfo` or `pdftotext` gets the install line for
-   the user's OS from the README; don't install system packages without
-   asking.
-2. **Draft the profile from whatever resume they have.** Run
-   `python3 <skill>/scripts/init_profile.py --resume <file>` (add `--local` in
-   a workspace-only sandbox where `~/.config` is read-only). It reads any
-   LaTeX layout, Word `.docx`, PDF, Markdown or plain text, and writes
-   `config.json`, `evidence-bank.md` and `recent-applications.md` to the
-   profile folder (never overwriting without `--force`). Read the drafted
-   bank back to the user: the any-format reader is a heuristic, so fix any
-   employer, role or bullet it split wrong.
-   - **It found no bullets, or says the PDF has two columns:** don't draft
-     the bank from this file or patch the draft by hand. A sidebar PDF reads
-     with its columns mixed together, and a PDF exported from a browser or
-     design tool often has no bullet marks in its text. Do step 3 first,
-     then rerun `init_profile.py` on the new `.tex`: it drafts the bank from
-     that (an empty bank is replaced, never kept).
-3. **A LaTeX base resume.** Tailoring edits and gates a `.tex` file.
-   - **Already LaTeX, in their own layout:** keep it. Don't convert a
-     working resume to the template. See "Your own layout" below for what
-     changes.
-   - **Not LaTeX:** offer these options, and say what each costs:
-     - (A) **Recreate their current look exactly**, as close as practical.
-       For a sidebar or two-column resume, start from the sidebar template
-       below and restyle it (colors, fonts, widths, section names) rather
-       than building a layout from nothing.
-     - (B) **Keep the look in one column**: same colors, fonts and header,
-       with any sidebar content (skills, summary, education) moved into the
-       single column. Offer this whenever the current resume has two
-       columns or a sidebar, and say why plainly: many ATS imports read a
-       two-column page line by line across both columns, so sidebar text
-       lands inside the experience bullets. If you saw that in the PDF's
-       text layer, say so. Don't offer (A) for a two-column resume without
-       that sentence next to it.
-     - (C) **Start from a bundled layout** in [`templates/`](./templates/)
-       inside this skill folder: every bundled
-       layout gets every mechanical check. Let the user pick a style:
-       - **Classic monochrome ATS** (`ATS_Classic_Resume.tex`): plain
-         black-and-white sans-serif layout with left-aligned headings and
-         full-width rules.
-       - **People leadership** (`Engineering_Manager_Resume.tex`): for
-         manager and director roles. Summary and leadership value
-         proposition first, a scope line per role, skills last.
-       - **Accented serif** (`Candidate_Name_Resume.tex` software engineer,
-         `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`): serif
-         layout with a top accent bar and centered ruled headings.
-       - **Sidebar two-column** (`Sidebar_Two_Column_Resume.tex`): colored
-         header band, shaded left sidebar for the summary and skills,
-         experience in the main column.
-       Keep the chosen template's macros and replace all its content,
-       section names included.
-     Whatever you build, keep the forms in HOW_TO_CUSTOMIZE.md "What the
-     checks read", and keep page breaks automatic: no `\clearpage` marker
-     between column blocks.
-   Whichever option, copy facts exactly as given: no new claims, no
-   re-rounded numbers. Copy them from the resume text the user sees (the
-   PDF's pages), not from the mixed-up text layer of a two-column PDF. Save
-   it as `<output_dir>/<First_Last>_Resume.tex`, compile it, and rerun
-   `init_profile.py --resume <that .tex>`: it fills in `base_resume` (plus
-   `output_dir`, `tagline_parts`, and `_suggested_skills_only`) and upgrades an
-   untouched non-LaTeX draft of `evidence-bank.md` from the structured `.tex`
-   (while keeping any hand-edited bank intact). At the
-   checkpoint, show the PDF next to the original and list every change from
-   the original, however small, for the user to approve: reworded text,
-   merged or split lines, dropped icons, and the one change the gate
-   requires (date ranges with a plain `-`, since an en-dash breaks some ATS
-   imports).
-   If the layout still needs upkeep a variant must repeat by hand (a manual
-   page break between column blocks, a fixed-height box that holds only so
-   many lines), write it into `layout_notes` in `config.json` (one plain
-   sentence each) and as a comment at the top of the base `.tex`: step 8 of
-   every tailoring run applies it.
-4. **Interview for the evidence bank.** This is the step that keeps every
-   later variant honest, so don't skip it. Go one employer at a time, a few
-   bullets per message. For each bullet ask: what part was the user's own
-   versus the team's; the strongest verb they'd defend in an interview; how
-   each number was measured (and whether it has a baseline); any internal
-   names an employer shouldn't see. Write the answers into that bullet's
-   **Ceiling** and **Do not write** lines, replacing the TODOs—put exact
-   forbidden phrases in double quotes on **Do not write** (e.g. `"managed a team
-   of 3"`, `"Project Chimera"`) so `check_variant.py` mechanically blocks them
-   straight from `evidence-bank.md`. For each employer, also ask if there are
-   real projects, metrics, tools, or responsibilities that didn't fit on the
-   base resume, and record them under `Off-resume evidence (swap-in pool)` (or
-   under that employer) with the same Claim / Ceiling / Do-not-write lines so
-   tailored variants can swap them in later. Then ask
-   for: skills they list but have only light exposure to (`skills_only`),
-   things postings in their field often ask for that they don't have
-   (`off_surface`), employers or industries they won't apply to
-   (`excluded_companies`), and regex rules to block (`do_not_write`).
-   Update `config.json` with those, and remove any `_suggested_skills_only`
-   entry once decided.
-5. **Verify.** Re-run `--check-setup`, then gate the base against itself:
-   `python3 <skill>/scripts/check_variant.py <base .tex>`. A FAIL on the
-   base is a base-resume or config problem: show it and fix it with the
-   user before tailoring anything. Aim for no WARNs on the base too: fix
-   the `.tex` where you can. A WARN that comes from the layout itself and
-   can't be fixed without changing the look (a tagline set as pills, a
-   check listed as NOT CHECKED) goes in `accepted_warnings` in
-   `config.json`, with the user's agreement: a regex for that one message
-   and the reason, e.g. `{"pattern": "couldn't isolate the tagline",
-   "reason": "tagline is pills in the header band; checked by eye"}`. It
-   then prints as ACCEPTED on every run. Never accept a WARN about content
-   (bullet shape, page breaks, metrics, keywords), and never use it on a
-   FAIL.
-
-### Your own layout
-
-The bundled template's macros (`\sectionhead` with a three-part tagline
-under it, `\company`, `\roleline`, the `tabularx` skills table) give the
-gate fixed places to look. Any other LaTeX layout works too, with these
-differences:
-- Bullets are found from `\item` or any command the preamble defines around
-  `\item` (e.g. `\resumeItem`), a bullet's bold label from
-  `{\bfseries Label:}`, `\textbf{Label:}` or any one-argument bold command
-  in the preamble (`\lbl{Label:}`), skills from a `tabularx` table or any
-  two-argument command with "skill" in its name (`\skillgroup{Category}{items}`),
-  and the summary from a Summary / Profile / About section. Shape, banlist, scope lists, metrics, keywords, page count
-  and the ATS text layer are all checked as usual.
-- The one-line sub-heading and pdftitle-vs-heading checks need
-  `\sectionhead`; in other layouts the gate lists them under
-  `NOT CHECKED in this layout`. Check those by eye in the PDF and say so in
-  the handoff.
-- Map the workflow's terms onto the layout: "title block" is whatever line
-  under the name states the target role (add one if the user agrees),
-  "tagline" is optional, and "content slots" are the text inside the
-  layout's own commands. The preamble and command definitions stay
-  untouched, exactly as with the template.
-
-The interview can stop partway. Note which employers are done, and resume
-there next time. `--check-setup` counts the remaining TODOs.
+**A base in the user's own LaTeX layout** (not a bundled template) is
+gated the same way, except the one-line sub-heading and pdftitle-vs-heading
+checks need `\sectionhead`; the gate lists them under `NOT CHECKED in this
+layout`. Check those by eye in the PDF and say so in the handoff. Map the
+workflow's terms onto the layout: "title block" is whatever line under the
+name states the target role (add one if the user agrees), "tagline" is
+optional, and "content slots" are the text inside the layout's own
+commands. The preamble and command definitions stay untouched.
 
 ## Workflow
 
@@ -426,22 +297,17 @@ python3 <skill>/scripts/check_variant.py "$VARIANT" --base "$BASE" --keywords ke
 Never put a gap keyword on a plain line of `keywords.txt`. The gate fails a
 missing keyword, and that pressure is how a stretched bullet gets written.
 
-The script compiles twice (`hyperref` settles on the second pass), then
-gates: page count (and a WARN if page 1 splits a bullet); a one-line
-sub-heading; placed keywords present, gaps listed, open asks as a WARN;
-owner spellings; sentence shape and banlist; every retained base metric kept
-(FAIL if stripped or re-rounded in a kept bullet; WARN or `# drop:` PASS when
-an entire bullet is cut or swapped); scope
-rules from the config and quoted `Do not write` phrases in `evidence-bank.md`
-(`skills_only` terms out of bullets, nothing
-`off_surface`, no `do_not_write` or `custom_scope_fails` match, no
-`forbidden_sections`); the `pdftitle` metadata matching the visible role
-heading; no unescaped `%`; and the ATS text layer (ASCII-hyphen date ranges
-like `08/2023 - 06/2026`, since `--` renders as an en-dash that Workday
-imports drop; no `(cid:N)` or U+FFFD; the email as printed text). Fix every
-FAIL. Read the WARNs: they are judgment calls, not blockers. Without the
-script, do the same checks by hand with `pdflatex` (twice, after `rm` of
-the old PDF), `pdfinfo`, `pdftotext -layout`, and `grep`.
+The script compiles twice (`hyperref` settles on the second pass) and
+prints PASS / WARN / FAIL per gate: page count and page-1 bullet split;
+one-line sub-heading and `pdftitle` vs. the role heading; placed keywords
+present (gaps listed, open asks WARN); owner spellings; sentence shape and
+banlist; base metrics kept (step 7's `# drop:` covers an approved cut);
+the config's scope lists and quoted `Do not write` phrases; no unescaped
+`%`; and the ATS text layer (ASCII-hyphen date ranges, no `(cid:N)` or
+U+FFFD, the email as printed text). Fix every FAIL. Read the WARNs: they
+are judgment calls, not blockers. Without the script, do the same checks by
+hand with `pdflatex` (twice, after `rm` of the old PDF), `pdfinfo`,
+`pdftotext -layout`, and `grep`.
 
 **The no-wrap rule.** The sub-heading is one centered line. It sits in a
 `\centering` block, so an entry that runs long silently wraps, and a
