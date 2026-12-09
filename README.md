@@ -10,7 +10,7 @@ It works for any career: software, nursing, sales, finance, marketing, operation
 
 *A real run on a fictional sales posting: retitled, finance-first, bullets re-ordered, every number unchanged, and a requirement the resume can't prove raised as a question instead of written in. See the [worked example](examples/).*
 
-**Bring the resume you have.** Setup reads Word, PDF, Markdown, plain text, or any LaTeX layout. Tailored versions are built in LaTeX: keep your own LaTeX layout, have your agent recreate your current look in LaTeX, or use the bundled template (which gets every mechanical check).
+**Bring the resume you have.** Setup reads Word, PDF, Markdown, plain text, or any LaTeX layout. Tailored versions are built in LaTeX: keep your own LaTeX layout, have your agent recreate your current look in LaTeX, or use one of the [bundled templates](#bundled-templates) (which get every mechanical check).
 
 **Works with Antigravity (`agy`), Claude Code, and Codex.** It uses the shared `SKILL.md` skill format, ships with workspace discovery (`.agents/` and `.claude/`) so it loads automatically when you open this repo, and all the checking is plain Python scripts with no tie to any one agent. If you run it in any of the three and something behaves differently, please open an issue.
 
@@ -114,6 +114,20 @@ It reports missing tools, a missing config or base resume, and how many evidence
 
 ---
 
+## Bundled Templates
+
+Four optional LaTeX layouts ship in [`resume-tailor/templates/`](resume-tailor/templates/). Each passes every `check_variant.py` gate. Use one as your base, or keep your own layout. Page 1 of each, filled with fictional sample content:
+
+| [`ATS_Classic_Resume.tex`](resume-tailor/templates/ATS_Classic_Resume.tex) | [`Engineering_Manager_Resume.tex`](resume-tailor/templates/Engineering_Manager_Resume.tex) |
+|---|---|
+| ![ATS Classic template: single-column monochrome layout](docs/templates/ATS_Classic_Resume.png) | ![Engineering Manager template: blue section headings with a leadership value-proposition section](docs/templates/Engineering_Manager_Resume.png) |
+| Classic monochrome ATS layout (operations / program manager) | People-leadership layout (engineering manager) |
+| [`Candidate_Name_Resume.tex`](resume-tailor/templates/Candidate_Name_Resume.tex) | [`Sidebar_Two_Column_Resume.tex`](resume-tailor/templates/Sidebar_Two_Column_Resume.tex) |
+| ![Candidate Name template: centered serif layout with a gold top bar](docs/templates/Candidate_Name_Resume.png) | ![Sidebar Two Column template: navy header band with a shaded skills sidebar](docs/templates/Sidebar_Two_Column_Resume.png) |
+| Accented serif layout (software engineer) | Header band + sidebar two-column layout (software engineer) |
+
+---
+
 ## Your data stays out of the repo
 
 Everything personal lives in a **profile folder** outside the skill folder:
@@ -177,6 +191,7 @@ resume-tailor/
 ├── LICENSE                            # MIT License
 ├── .agents/                           # Workspace skill discovery for Antigravity (agy) and Codex
 ├── .claude/                           # Workspace skill discovery for Claude Code
+├── docs/templates/                    # Page-1 screenshots of the bundled templates
 ├── examples/                          # A full worked run: base resume, posting, proposal, tailored PDF, gate output
 ├── tests/                             # End-to-end tests (python3 -m unittest discover -s tests)
 └── resume-tailor/                     # Self-contained skill folder (also works linked globally)
