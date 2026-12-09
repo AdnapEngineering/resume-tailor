@@ -101,6 +101,10 @@ class TestInitProfile(Base):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertIn(f"template LaTeX): {employers} employer(s)", r.stdout)
 
+    def test_skills_table_keeps_escaped_ampersands(self):
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
+        self.assertIn("- **APIs & Services:** REST, gRPC & Protocol Buffers", self.bank())
+
     def test_starter_lists_are_empty(self):
         run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
         cfg = self.config()
@@ -226,6 +230,46 @@ class TestGate(Base):
                 r = self.gate(tex, "--base", tex)
                 self.assertEqual(r.returncode, 0, r.stdout[-1500:])
                 self.assertFalse(lines(r.stdout, "WARN"), "base vs itself should be clean")
+
+    def test_own_label_and_skills_commands(self):
+        # a recreated layout's own bold-label and skills commands, instead of the template's forms
+        tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "Casey_Nguyen_Resume.tex")
+        src = read(tex).replace("\\newcommand{\\til}", "\\newcommand{\\lbl}[1]{{\\color{gold}\\bfseries #1}}\n"
+                                "\\newcommand{\\skillgroup}[2]{{\\bfseries #1}\\par #2\\par}\n\\newcommand{\\til}")
+        src = re.sub(r"\\item \{\\bfseries ([^}]*:)\}", r"\\item \\lbl{\1}", src)
+        src = src.replace("\\item Built Java", "\\item \\textbf{Banking APIs:} Built Java")
+        src = re.sub(r"\\noindent\\begin\{tabularx\}.*?\\end\{tabularx\}",
+                     lambda m: "\n".join("\\skillgroup{%s}{%s}" % tuple(
+                         x.strip() for x in re.split(r"(?<!\\)&", r.strip().rstrip("\\"), maxsplit=1))
+                         for r in m.group(0).split("\n")[1:-1]), src, flags=re.S)
+        write(tex, src)
+        run("init_profile.py", "--resume", tex, home=self.home)
+        bank = self.bank()
+        self.assertIn("**Event Streaming**", bank)
+        self.assertIn("**Banking APIs**", bank)
+        self.assertIn("- **Languages:** Go, Python, Java, SQL, Bash", bank)
+        r = self.gate(tex, "--base", tex)
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:])
+        self.assertFalse(lines(r.stdout, "WARN"), r.stdout[-1500:])
+
+    def test_uppercase_role_heading_is_found(self):
+        tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"))
+        write(tex, read(tex).replace("\\bfseries #1}\\hfill", "\\bfseries \\MakeUppercase{#1}}\\hfill", 1))
+        r = self.gate(tex, "--base", tex)
+        self.assertFalse(lines(r.stdout, "WARN"), r.stdout[-1500:])
+        self.assertTrue(any("sub-heading renders as 1 line" in l for l in lines(r.stdout, "PASS")))
+
+    def test_accepted_warnings(self):
+        base = self.copy(os.path.join(FIXTURES, "jake_style.tex"), "Lee_Park_Resume.tex")
+        run("init_profile.py", "--resume", base, home=self.home)
+        self.set_config(accepted_warnings=[{"pattern": "NOT CHECKED in this layout",
+                                            "reason": "no role heading in this layout"}])
+        r = self.gate(base, "--base", base)
+        self.assertFalse(any("NOT CHECKED" in l for l in lines(r.stdout, "WARN")), r.stdout[-1500:])
+        self.assertTrue(any("NOT CHECKED" in l and "no role heading" in l for l in lines(r.stdout, "ACCEPTED")))
+        self.set_config(accepted_warnings=[{"pattern": "NOT CHECKED"}])  # no reason: refused, and said so
+        r = self.gate(base, "--base", base)
+        self.assertTrue(any("needs a pattern and a reason" in l for l in lines(r.stdout, "WARN")))
 
     def test_config_lists_catch_violations(self):
         base = self.copy(os.path.join(TEMPLATES, "Nurse_Example_Resume.tex"))

@@ -23,7 +23,8 @@ Usage:
                  base_resume, and how much of evidence-bank.md is still TODO
 
 Exit code 0 = all hard gates pass, 1 = at least one FAIL. WARN lines are for
-judgment and don't fail the run.
+judgment and don't fail the run. A WARN matching an accepted_warnings entry in
+config.json prints as ACCEPTED, with the reason recorded there.
 """
 import argparse
 import json
@@ -60,6 +61,7 @@ DEFAULT_CONFIG = {
     "excluded_companies": [],
     "forbidden_sections": [],
     "misspelled": [],
+    "accepted_warnings": [],
 }
 
 MISSPELLED = [
@@ -124,6 +126,19 @@ PROCESS_END = re.compile(
 )
 
 results = []
+accepted = []  # (regex, reason) from config accepted_warnings
+
+
+def set_accepted(cfg):
+    """WARNs the user has reviewed on their base and accepted as part of their
+    layout (e.g. a role line set as pills a check can't isolate). They print
+    as ACCEPTED with the reason, so they stay visible without crying wolf on
+    every run. A FAIL is never accepted."""
+    for item in cfg.get("accepted_warnings") or []:
+        if isinstance(item, dict) and item.get("pattern") and item.get("reason"):
+            accepted.append((item["pattern"], item["reason"]))
+        else:
+            record("WARN", "setup", f"accepted_warnings entry needs a pattern and a reason: {item}")
 
 
 def record(level, gate, msg):
@@ -260,6 +275,29 @@ def bullet_macros(src):
     return sorted(names)
 
 
+def label_macros(src):
+    """One-argument commands the preamble defines with bold text in them
+    (e.g. \\lbl{Growth:}), so a bullet's bold label is found in any layout,
+    not only as the template's {\\bfseries Label:}."""
+    names = set()
+    for m in re.finditer(r"\\(?:re)?newcommand\*?\{?\\(\w+)\}?\[1\]\{", src):
+        depth, i = 1, m.end()
+        while i < len(src) and depth:
+            depth += {"{": 1, "}": -1}.get(src[i], 0)
+            i += 1
+        if re.search(r"\\bfseries|\\textbf|\\fontseries", src[m.end():i]):
+            names.add(m.group(1))
+    return sorted(names)
+
+
+def label_re(macros=()):
+    """A bold label at the start of a bullet: {\\bfseries X}, or \\textbf{X:} or
+    a bold command around 'X:' (the colon keeps a bolded opening verb a verb)."""
+    alts = [r"\{\\bfseries\s*([^{}]*)\}", r"\\textbf\{([^{}]*:)\}"]
+    alts += [rf"\\{re.escape(n)}\{{([^{{}}]*:)\}}" for n in macros]
+    return re.compile(r"^\s*(?:" + "|".join(alts) + r")\s*", re.S)
+
+
 def items_of(body, macros=()):
     alts = [r"\\item\b"] + [rf"\\{re.escape(n)}\b" for n in macros]
     parts = re.split("|".join(alts), body)[1:]
@@ -331,6 +369,7 @@ def main():
     a = ap.parse_args()
 
     cfg = load_config(a.config)
+    set_accepted(cfg)
     if a.check_setup:
         return check_setup(cfg)
 
@@ -425,7 +464,7 @@ def main():
     )
     if pages >= 2:
         p2 = run(["pdftotext", "-layout", "-f", "2", "-l", "2", pdf, "-"], d).stdout.splitlines()
-        hdr = next((i for i, l in enumerate(p2) if re.search(r"Page\s+2\s*$", l)), -1)
+        hdr = next((i for i, l in enumerate(p2) if re.search(r"Page\s+2(?:\s+of\s+\d+)?\s*$", l)), -1)
         first = next((l.strip() for l in p2[hdr + 1 :] if l.strip()), "")
         if first.startswith("•") or "|" in first or first.isupper() or HEADINGS.match(first):
             record("PASS", "render", "page 1 ends on a whole bullet")
@@ -466,7 +505,8 @@ def main():
     m = re.search(r"\\sectionhead\{([^}]*)\}", body)
     if m:
         role = plain(m.group(1)).replace("\\&", "&").strip()
-        idx = next((i for i, l in enumerate(lines) if role and role in l), None)
+        # case-insensitive: a layout may set the role in capitals (\\MakeUppercase)
+        idx = next((i for i, l in enumerate(lines) if role and role.lower() in l.lower()), None)
         if idx is None:
             record(
                 "WARN",
@@ -581,11 +621,11 @@ def main():
 
     # ---- sentence shape on \item lines only ----
     items = items_of(body, bullet_macros(src))
+    strip_label = label_re(label_macros(src))
     if not items:
         not_run.append("bullet shape and skills-only-in-bullets (found no \\item bullets or a command wrapping \\item)")
     for n, it in enumerate(items, 1):
-        t = plain(it)
-        t = re.sub(r"^\{\\bfseries [^}]*\}\s*", "", t)  # bold category label
+        t = plain(strip_label.sub("", it, count=1))  # bold category label
         short = (t[:70] + "…") if len(t) > 70 else t
         if "---" in t or "—" in t:
             record("FAIL", "shape", f"bullet {n}: em-dash aside: {short}")
@@ -697,7 +737,11 @@ def main():
 def report():
     print("\n--- gates ---")
     for level, gate, msg in results:
-        print(f"[{level}] {gate}: {msg}")
+        why = next((r for rx, r in accepted if level == "WARN" and re.search(rx, f"{gate}: {msg}")), None)
+        if why:
+            print(f"[ACCEPTED] {gate}: {msg} (accepted_warnings: {why})")
+        else:
+            print(f"[{level}] {gate}: {msg}")
     failed = any(l == "FAIL" for l, _, _ in results)
     print("\nRESULT:", "FAIL" if failed else "PASS")
     return 1 if failed else 0

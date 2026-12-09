@@ -49,6 +49,29 @@ def plain(s):
     return " ".join(s.split())
 
 
+def label_macros(src):
+    """One-argument commands the preamble defines with bold text in them
+    (e.g. \\lbl{Growth:}): a bullet label written with one is read like the
+    template's {\\bfseries Label:}."""
+    names = set()
+    for m in re.finditer(r"\\(?:re)?newcommand\*?\{?\\(\w+)\}?\[1\]\{", src):
+        depth, i = 1, m.end()
+        while i < len(src) and depth:
+            depth += {"{": 1, "}": -1}.get(src[i], 0)
+            i += 1
+        if re.search(r"\\bfseries|\\textbf|\\fontseries", src[m.end():i]):
+            names.add(m.group(1))
+    return sorted(names)
+
+
+def label_re(macros=()):
+    """A bold label opening a bullet, with the label text as group 1:
+    {\\bfseries X}, or \\textbf{X:} or a bold command around 'X:'."""
+    alts = [r"\{\\bfseries\s*([^{}]*)\}", r"\\textbf\{([^{}]*:)\}"]
+    alts += [rf"\\{re.escape(n)}\{{([^{{}}]*:)\}}" for n in macros]
+    return re.compile(r"\s*(?:" + "|".join(alts) + r")\s*(.*)", re.S)
+
+
 def parse_resume(tex_path):
     raw = open(tex_path, encoding="utf-8").read()
     body_m = re.search(r"\\begin\{document\}(.*)\\end\{document\}", strip_comments(raw), re.S)
@@ -74,22 +97,25 @@ def parse_resume(tex_path):
     # Skills table
     skills_by_cat = []
     all_skill_tokens = []
-    for tab in re.findall(r"\\begin\{tabularx\}[^\n]*\n(.*?)\\end\{tabularx\}", body, re.S):
-        for r in tab.split("\\\\"):
-            if "&" not in r:
-                continue
-            cat, items_str = r.split("&", 1)
-            cat_clean = plain(cat).strip()
-            items_clean = plain(items_str).strip()
-            if cat_clean and items_clean:
-                skills_by_cat.append((cat_clean, items_clean))
-                for tok in re.split(r",\s*", re.sub(r"\([^)]*\)", "", items_clean)):
-                    tok = tok.strip()
-                    if tok and len(tok) > 1:
-                        all_skill_tokens.append(tok)
+    rows = [re.split(r"(?<!\\)&", r, maxsplit=1)  # the column &, not an escaped \& in "APIs \& Services"
+            for tab in re.findall(r"\\begin\{tabularx\}[^\n]*\n(.*?)\\end\{tabularx\}", body, re.S)
+            for r in tab.split("\\\\") if re.search(r"(?<!\\)&", r)]
+    # or a skills command of the layout's own: \skillgroup{Category}{items}, \skillrow{...}{...}
+    arg = r"\{((?:[^{}]|\{[^{}]*\})*)\}"
+    rows += [list(m) for m in re.findall(r"\\\w*[Ss]kill\w*" + arg + arg, body)]
+    for cat, items_str in rows:
+        cat_clean = plain(cat).strip()
+        items_clean = plain(items_str).strip()
+        if cat_clean and items_clean:
+            skills_by_cat.append((cat_clean, items_clean))
+            for tok in re.split(r",\s*", re.sub(r"\([^)]*\)", "", items_clean)):
+                tok = tok.strip()
+                if tok and len(tok) > 1:
+                    all_skill_tokens.append(tok)
 
     # Companies and bullets
     companies = []
+    label = label_re(label_macros(raw))
     comp_splits = re.split(r"\\company\{([^}]*)\}\{([^}]*)\}", body)
     # comp_splits[0] is before first company; then triples of (name, loc, content)
     for i in range(1, len(comp_splits), 3):
@@ -104,9 +130,10 @@ def parse_resume(tex_path):
         bullets = []
         for p in re.split(r"\\item\b", c_content)[1:]:
             p = re.split(r"\\end\{itemize\}|\\begin\{itemize\}|\\roleline", p)[0]
-            label_m = re.match(r"\s*\{\\bfseries\s*([^}]*)\}\s*(.*)", p, re.S)
+            label_m = label.match(p)
             if label_m:
-                bullets.append((plain(label_m.group(1)).rstrip(":"), plain(label_m.group(2))))
+                name = next(g for g in label_m.groups()[:-1] if g is not None)
+                bullets.append((plain(name).rstrip(":"), plain(label_m.group(label_m.lastindex))))
             else:
                 bullets.append(("Bullet", plain(p)))
         companies.append({"name": c_name, "location": c_loc, "roles": roles, "bullets": bullets})
