@@ -37,7 +37,7 @@ Existing files are never overwritten unless you pass `--force`. Outside the bund
 Tailoring edits and checks a `.tex` file, so the skill needs one LaTeX version of your resume.
 
 - **Already have one, in your own layout?** Keep it. Bullets are found from `\item` or any command your preamble wraps around it (like `\resumeItem`), bold bullet labels from `{\bfseries Label:}`, `\textbf{Label:}` or a bold command of your own (`\lbl{Label:}`), skills from a `tabularx` table or a command with "skill" in its name (`\skillgroup{Category}{items}`), and the summary from a Summary/Profile section. Two checks need the bundled template's `\sectionhead` heading (one-line tagline, PDF title matches the heading); in other layouts the gate lists them as `NOT CHECKED` so you can check them by eye.
-- **Not using LaTeX yet?** Ask your agent to convert your resume, either recreating your current look or using the bundled template, which gets every check:
+- **Not using LaTeX yet?** Ask your agent to convert your resume: recreating your current look, keeping that look in one column, or using a bundled template, which gets every check. If your resume has two columns or a sidebar, consider the one-column option: many ATS imports read across both columns line by line, mixing sidebar text into your experience. The agent lists every change it made from your original for you to approve. For example:
   > *"Convert my resume at ~/Downloads/resume.pdf to LaTeX at `~/Documents/resumes/Your_Name_Resume.tex`, keeping my current look."*
 
   `templates/` ships three ATS-verified layouts that get every mechanical check:
@@ -101,7 +101,8 @@ Also record how each number was measured, and whether it has a baseline (a relat
   "excluded_companies": [],
   "forbidden_sections": [],
   "misspelled": [],
-  "accepted_warnings": []
+  "accepted_warnings": [],
+  "layout_notes": []
 }
 ```
 
@@ -118,6 +119,7 @@ Also record how each number was measured, and whether it has a baseline (a relat
 | `forbidden_sections` | Section headings you've cut; **FAIL** if one comes back | `["Objective", "Core Competencies"]` |
 | `misspelled` | Extra owner-spelling checks | `{"pattern": "\\bQuickbooks\\b", "right": "QuickBooks"}` |
 | `accepted_warnings` | WARNs on your base that come from your layout and can't be fixed without changing its look: each prints as **ACCEPTED** with its reason instead of WARN. Never for content warnings or FAILs | `{"pattern": "couldn't isolate the tagline", "reason": "tagline is pills in the header band; checked by eye"}` |
+| `layout_notes` | Hand upkeep your base layout needs, which every tailored version must repeat. The skill applies each one when it builds a variant. Best left empty: prefer a layout with none | `"The page break is the \\clearpage between the two paracol blocks: move it when bullets move between pages."` |
 
 Keys starting with `_` are ignored, so you can leave notes.
 
