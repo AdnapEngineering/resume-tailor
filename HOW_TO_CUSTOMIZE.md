@@ -40,11 +40,28 @@ Tailoring edits and checks a `.tex` file, so the skill needs one LaTeX version o
 - **Not using LaTeX yet?** Ask your agent to convert your resume, either recreating your current look or using the bundled template, which gets every check:
   > *"Convert my resume at ~/Downloads/resume.pdf to LaTeX at `~/Documents/resumes/Your_Name_Resume.tex`, keeping my current look."*
 
-  `templates/` ships two ATS-verified layouts that share the same macros and get every mechanical check:
+  `templates/` ships three ATS-verified layouts that get every mechanical check:
   - **Classic monochrome ATS** (`ATS_Classic_Resume.tex`): plain black-and-white sans-serif layout with left-aligned headings and full-width rules.
   - **Accented serif** (`Candidate_Name_Resume.tex`, `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`): serif layout with a top accent bar and centered ruled headings, filled in for three sample careers.
+  - **Sidebar two-column** (`Sidebar_Two_Column_Resume.tex`): a colored header band with the name, role and tagline, a shaded left sidebar for the summary and skills, and experience in the main column. The columns break across pages on their own. Start here when your current resume has a sidebar and you want to keep that look: restyle its colors, fonts and widths instead of building a two-column layout from nothing.
 
-  Start from whichever look you prefer—both work for any field. Keep the macros (`\sectionhead`, `\company`, `\roleline`, `\item` bullets, the `tabularx` skills table) and rename the sections to suit you: "Technical Proficiencies" or "Skills & Tools" can become "Skills", "Clinical Skills", or "Tools & Certifications".
+  Start from whichever look you prefer—all work for any field. Keep the macros (`\sectionhead`, `\company`, `\roleline`, `\item` bullets, the `tabularx` skills table) and rename the sections to suit you: "Technical Proficiencies" or "Skills & Tools" can become "Skills", "Clinical Skills", or "Tools & Certifications".
+
+### What the checks read
+
+Restyle anything, but keep these forms (all three templates use them). This is also the list for an agent recreating your own look in LaTeX:
+
+| Part | Form | Read by |
+|---|---|---|
+| Role heading | `\sectionhead{Role Title}`, the first `\sectionhead` on the page, in mixed case (don't `\MakeUppercase` it: the check looks for the words as written) | one-line tagline and PDF-title checks |
+| Tagline | `{\normalsize\bfseries Part A \,$\vert$\, Part B \,$\vert$\, Part C}\par` on the line right after the role heading, with any `\color` *before* `\bfseries` | one-line tagline check, `tagline_parts` |
+| Summary | the paragraph after the tagline block, or a section named Summary, Profile, About or Overview (`\section{Profile}`, `\sidesection{Profile}`…) | skills-only check, profile draft |
+| Employer and role | `\company{Name}{Location}` then `\roleline{Title}{extra}{dates}`, dates with a single ASCII `-` | profile draft, date check |
+| Bullets | `\item {\bfseries Label:} text` (the label is optional), or a command your preamble wraps around `\item` | every bullet check, profile draft |
+| Skills | a `tabularx` table of `Category & items\\` rows, or `\skillrow{Category}{items}` lines | profile draft, banlist exclusion |
+| PDF title | `pdftitle={Your Name --- Role Title}` ending in the role heading's words | PDF-title check |
+
+Keep page breaks automatic. A two-column layout built from separate column blocks with a `\clearpage` between them leaves a marker that has to move by hand every time bullets move; `paracol` (as in the sidebar template) breaks both columns for you.
 
 Then point your profile at it (your evidence bank is kept):
 

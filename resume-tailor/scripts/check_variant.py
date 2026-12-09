@@ -598,13 +598,20 @@ def main():
 
     # ---- keywords ----
     if a.keywords:
-        flat = re.sub(r"-\s*\n\s*", "", text)  # rejoin hyphenated breaks
-        flat = " ".join(flat.split()).lower()
+        # -layout text keeps each page's lines in place, so in a two-column layout a
+        # main-column line that wraps has the sidebar's text between its halves.
+        # pdftotext's reading order keeps each column whole: a keyword counts if it
+        # extracts in either.
+        reading = run(["pdftotext", pdf, "-"], d).stdout
+        # Match without hyphens: a line break at a compound's own hyphen extracts as
+        # "exactly-\nonce" in one mode and "exactlyonce" in the other.
+        flats = [" ".join(re.sub(r"-\s*\n\s*", "", t).split()).lower().replace("-", "")
+                 for t in (text, reading)]
         raw = [k.strip() for k in open(a.keywords, encoding="utf-8") if k.strip()]
         kws = [k for k in raw if not k.startswith("#")]
         gaps = [k.split(":", 1)[1].strip() for k in raw if re.match(r"#\s*gap:", k, re.I)]
         asks = [k.split(":", 1)[1].strip() for k in raw if re.match(r"#\s*ask:", k, re.I)]
-        missing = [k for k in kws if k.lower() not in flat]
+        missing = [k for k in kws if not any(k.lower().replace("-", "") in f for f in flats)]
         record(
             "PASS" if not missing else "FAIL",
             "ats",

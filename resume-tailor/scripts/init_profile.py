@@ -92,7 +92,10 @@ def parse_resume(tex_path):
 
     # Summary
     sum_m = re.search(r"\\sectionhead\{[^}]*\}.*?\\endgroup(.*?)\\sectionhead", body, re.S)
-    summary = plain(sum_m.group(1)) if sum_m else ""
+    if not sum_m:  # a Summary / Profile section of its own, e.g. the sidebar template's \sidesection{Profile}
+        sum_m = re.search(r"\\\w*section\*?\{\s*(?:professional\s+|career\s+)?(?:summary|profile|about(?: me)?|overview)"
+                          r"\s*\}(.*?)(?=\\\w*section\*?\{|\\switchcolumn|\\end\{paracol\}|$)", body, re.I | re.S)
+    summary = plain(re.sub(r"\\par\b|^\s*\{\\raggedright|\}\s*$", "", sum_m.group(1).strip())) if sum_m else ""
 
     # Skills table
     skills_by_cat = []
@@ -604,8 +607,9 @@ def main():
     if not is_tex:
         print(f"  {step}. Tailoring edits and checks a LaTeX file. Ask your agent to convert this resume to LaTeX")
         print("     (keeping your own look, or using templates/ATS_Classic_Resume.tex for a plain")
-        print("     black-and-white ATS layout or templates/Candidate_Name_Resume.tex for the accented")
-        print("     layout), then run init_profile.py --resume <that .tex>: it fills in base_resume")
+        print("     black-and-white ATS layout, templates/Candidate_Name_Resume.tex for the accented")
+        print("     layout or templates/Sidebar_Two_Column_Resume.tex for a sidebar layout), then run")
+        print("     init_profile.py --resume <that .tex>: it fills in base_resume")
         print("     and drafts your evidence bank, or keeps the one already drafted.")
         step += 1
     print(f"  {step}. Fill in the Ceiling / Do not write notes in {os.path.join(prof, 'evidence-bank.md')}.")
