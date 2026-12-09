@@ -124,6 +124,14 @@ moving on.
      - **Accented serif** (`Candidate_Name_Resume.tex` software engineer,
        `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`): serif layout
        with a top accent bar and centered ruled headings.
+     - **Sidebar two-column** (`Sidebar_Two_Column_Resume.tex`): colored
+       header band, shaded left sidebar for the summary and skills,
+       experience in the main column.
+     For (A) with a sidebar or two-column resume, start from the sidebar
+     template and restyle it (colors, fonts, widths, section names) rather
+     than building a layout from nothing. Whatever you build, keep the forms
+     in HOW_TO_CUSTOMIZE.md "What the checks read", and keep page breaks
+     automatic: no `\clearpage` marker between column blocks.
      Keep the chosen template's macros and replace all its content, section
      names included.
    Either way, copy facts exactly as given: no new claims, no re-rounded

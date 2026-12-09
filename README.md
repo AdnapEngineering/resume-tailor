@@ -73,11 +73,12 @@ resume-tailor/
 ├── README.md                          # Overview, prerequisites, and quickstart
 ├── HOW_TO_CUSTOMIZE.md                # Setting up your profile, with examples per career
 ├── LICENSE                            # MIT License
-├── templates/                         # Optional ATS-verified LaTeX layouts (both get every gate)
+├── templates/                         # Optional ATS-verified LaTeX layouts (all get every gate)
 │   ├── ATS_Classic_Resume.tex         #   classic monochrome ATS layout (operations/program manager)
 │   ├── Candidate_Name_Resume.tex      #   accented serif layout (software engineer)
 │   ├── Nurse_Example_Resume.tex       #   accented serif layout (critical-care nurse)
-│   └── Sales_Example_Resume.tex       #   accented serif layout (account executive)
+│   ├── Sales_Example_Resume.tex       #   accented serif layout (account executive)
+│   └── Sidebar_Two_Column_Resume.tex  #   header band + sidebar two-column layout (software engineer)
 ├── examples/                          # A full worked run: posting, proposal, tailored PDF, gate output
 ├── tests/                             # End-to-end tests (python3 -m unittest discover -s tests)
 └── resume-tailor/                     # The skill folder (symlink into your agent's skills folder)
@@ -105,7 +106,7 @@ resume-tailor/
   **Lightest option: [TinyTeX](https://yihui.org/tinytex/)** (well under 1 GB, no admin rights needed). Install it, then add the packages the bundled templates use:
   ```bash
   curl -sL "https://yihui.org/tinytex/install-bin-unix.sh" | sh      # macOS / Linux (Windows: see the TinyTeX site)
-  tlmgr install titlesec enumitem needspace eso-pic fancyhdr microtype psnfss charter
+  tlmgr install titlesec enumitem needspace eso-pic fancyhdr microtype psnfss charter paracol
   ```
   If your own resume loads other packages, `check_variant.py --check-setup` names any that are missing, with the `tlmgr install` line to fix it.
 
@@ -193,7 +194,7 @@ It checks:
 | **`render`** | Hard FAIL / WARN | No unescaped `%` after a number in LaTeX source; `pdflatex` compiles cleanly (2 passes); PDF page count `<= max_pages`; page 1 ends on a complete bullet (WARN if split). |
 | **`no-wrap`** | Hard FAIL (template layout) | The centered 3-part tagline under `\sectionhead{<Role Title>}` renders on a single line in the extracted PDF text. |
 | **`metadata`** | Hard FAIL (template layout) | The `pdftitle` in `\hypersetup` matches the visible role heading, so an ATS doesn't read a stale title. |
-| **`ats`** | Hard FAIL / WARN | Date ranges use ASCII hyphens (`-`), not Unicode en/em-dashes (`–`/`—`) that break Workday imports; zero garbled `(cid:N)` or `U+FFFD` glyphs; `mailto:` email address is printed as visible text; every placed keyword in `keywords.txt` extracts via `pdftotext` (while reporting `# gap:` and `# ask:` lines). |
+| **`ats`** | Hard FAIL / WARN | Date ranges use ASCII hyphens (`-`), not Unicode en/em-dashes (`–`/`—`) that break Workday imports; zero garbled `(cid:N)` or `U+FFFD` glyphs; `mailto:` email address is printed as visible text; every placed keyword in `keywords.txt` extracts via `pdftotext`, in layout or reading order so a sidebar doesn't split a wrapped line (while reporting `# gap:` and `# ask:` lines). |
 | **`shape`** | Hard FAIL / WARN | On `\item` lines: no em-dash asides (`---` or `—`), at most 1 semicolon, at most 1 participial clause (`, <verb>ing`), no first-person pronouns (`I`, `my`, `we`, `our`), zero hits from the banlist, opens with a past-tense verb (WARN), and doesn't end on pure process/collaboration (WARN). |
 | **`scope`** | Hard FAIL / WARN | No `skills_only` terms in bullets or summary; no `off_surface` terms anywhere on the page; no `do_not_write` or `custom_scope_fails` matches; no `forbidden_sections`; `"Senior"` not used in the summary opener when the role title isn't Senior; parenthetical attributions like `(director-led …)` preserved from the base resume. |
 | **`spelling`** | Hard FAIL | Brand and tool names match owner casing (`GitHub`, `TypeScript`, `LinkedIn`…), plus any you add under `misspelled`. |

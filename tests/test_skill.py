@@ -94,7 +94,8 @@ class TestSkillFile(unittest.TestCase):
 class TestInitProfile(Base):
     def test_template_resumes_parse_exactly(self):
         for name, employers in (("ATS_Classic_Resume.tex", 2), ("Candidate_Name_Resume.tex", 3),
-                                ("Nurse_Example_Resume.tex", 2), ("Sales_Example_Resume.tex", 2)):
+                                ("Nurse_Example_Resume.tex", 2), ("Sales_Example_Resume.tex", 2),
+                                ("Sidebar_Two_Column_Resume.tex", 3)):
             with self.subTest(name):
                 home = os.path.join(self.tmp, name)
                 r = run("init_profile.py", "--resume", os.path.join(TEMPLATES, name), home=home)
@@ -252,7 +253,7 @@ class TestGate(Base):
 
     def test_templates_pass_against_themselves(self):
         for name in ("ATS_Classic_Resume.tex", "Candidate_Name_Resume.tex",
-                     "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex"):
+                     "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex", "Sidebar_Two_Column_Resume.tex"):
             with self.subTest(name):
                 tex = self.copy(os.path.join(TEMPLATES, name))
                 r = self.gate(tex, "--base", tex)
@@ -298,6 +299,20 @@ class TestGate(Base):
         self.set_config(accepted_warnings=[{"pattern": "NOT CHECKED"}])  # no reason: refused, and said so
         r = self.gate(base, "--base", base)
         self.assertTrue(any("needs a pattern and a reason" in l for l in lines(r.stdout, "WARN")))
+
+    def test_sidebar_template_drafts_summary_and_skills(self):
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Sidebar_Two_Column_Resume.tex"), home=self.home)
+        bank = self.bank()
+        self.assertIn("- **Infrastructure & Cloud:** AWS (EKS, RDS, SQS, S3, Lambda)", bank)
+        self.assertIn("Distributed Systems & Event Streaming", self.config()["tagline_parts"])
+
+    def test_keywords_extract_beside_a_sidebar(self):
+        # each of these wraps across a main-column line next to sidebar text
+        tex = self.copy(os.path.join(TEMPLATES, "Sidebar_Two_Column_Resume.tex"))
+        kw = os.path.join(self.tmp, "keywords.txt")
+        write(kw, "exactly-once writes\nsub-minute status updates\nhash-partitioned PostgreSQL shards\n")
+        r = self.gate(tex, "--base", tex, "--keywords", kw)
+        self.assertTrue(any("3/3 JD keywords extract" in l for l in lines(r.stdout, "PASS")), r.stdout[-800:])
 
     def test_config_lists_catch_violations(self):
         base = self.copy(os.path.join(TEMPLATES, "Nurse_Example_Resume.tex"))
