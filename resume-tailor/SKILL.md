@@ -141,7 +141,16 @@ moving on.
 5. **Verify.** Re-run `--check-setup`, then gate the base against itself:
    `python3 <skill>/scripts/check_variant.py <base .tex>`. A FAIL on the
    base is a base-resume or config problem: show it and fix it with the
-   user before tailoring anything.
+   user before tailoring anything. Aim for no WARNs on the base too: fix
+   the `.tex` where you can. A WARN that comes from the layout itself and
+   can't be fixed without changing the look (a tagline set as pills, a
+   check listed as NOT CHECKED) goes in `accepted_warnings` in
+   `config.json`, with the user's agreement: a regex for that one message
+   and the reason, e.g. `{"pattern": "couldn't isolate the tagline",
+   "reason": "tagline is pills in the header band; checked by eye"}`. It
+   then prints as ACCEPTED on every run. Never accept a WARN about content
+   (bullet shape, page breaks, metrics, keywords), and never use it on a
+   FAIL.
 
 ### Your own layout
 
@@ -150,8 +159,11 @@ under it, `\company`, `\roleline`, the `tabularx` skills table) give the
 gate fixed places to look. Any other LaTeX layout works too, with these
 differences:
 - Bullets are found from `\item` or any command the preamble defines around
-  `\item` (e.g. `\resumeItem`), and the summary from a Summary / Profile /
-  About section. Shape, banlist, scope lists, metrics, keywords, page count
+  `\item` (e.g. `\resumeItem`), a bullet's bold label from
+  `{\bfseries Label:}`, `\textbf{Label:}` or any one-argument bold command
+  in the preamble (`\lbl{Label:}`), skills from a `tabularx` table or any
+  two-argument command with "skill" in its name (`\skillgroup{Category}{items}`),
+  and the summary from a Summary / Profile / About section. Shape, banlist, scope lists, metrics, keywords, page count
   and the ATS text layer are all checked as usual.
 - The one-line sub-heading and pdftitle-vs-heading checks need
   `\sectionhead`; in other layouts the gate lists them under

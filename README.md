@@ -200,6 +200,8 @@ It checks:
 | **`evidence`** | Hard FAIL / WARN | Every figure in the base `.tex` (percentages, dollar amounts, counts, team sizes, durations) survives unrounded in the variant; any new figure not in the base or your evidence bank triggers a WARN. |
 | **`layout`** | WARN | In a LaTeX layout other than the bundled template, lists the checks that couldn't run (the two marked *template layout* above) so nothing passes silently. |
 
+A WARN you've reviewed on your base and that comes from your layout itself (say, a tagline set as pills the `no-wrap` check can't isolate) can be listed under `accepted_warnings` in `config.json` with its reason. It then prints as `[ACCEPTED]`, so the base gates clean and any new WARN stands out.
+
 ---
 
 ## Contributing

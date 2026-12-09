@@ -12,5 +12,6 @@
   "noun_opening_allowlist": [],
   "excluded_companies": [],
   "forbidden_sections": [],
-  "misspelled": []
+  "misspelled": [],
+  "accepted_warnings": []
 }
