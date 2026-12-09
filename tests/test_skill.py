@@ -93,8 +93,8 @@ class TestSkillFile(unittest.TestCase):
 
 class TestInitProfile(Base):
     def test_template_resumes_parse_exactly(self):
-        for name, employers in (("Candidate_Name_Resume.tex", 2), ("Nurse_Example_Resume.tex", 2),
-                                ("Sales_Example_Resume.tex", 2)):
+        for name, employers in (("ATS_Classic_Resume.tex", 2), ("Candidate_Name_Resume.tex", 2),
+                                ("Nurse_Example_Resume.tex", 2), ("Sales_Example_Resume.tex", 2)):
             with self.subTest(name):
                 home = os.path.join(self.tmp, name)
                 r = run("init_profile.py", "--resume", os.path.join(TEMPLATES, name), home=home)
@@ -219,7 +219,8 @@ class TestGate(Base):
         return run("check_variant.py", tex, *extra, home=self.home, cwd=os.path.dirname(tex))
 
     def test_templates_pass_against_themselves(self):
-        for name in ("Candidate_Name_Resume.tex", "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex"):
+        for name in ("ATS_Classic_Resume.tex", "Candidate_Name_Resume.tex",
+                     "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex"):
             with self.subTest(name):
                 tex = self.copy(os.path.join(TEMPLATES, name))
                 r = self.gate(tex, "--base", tex)
