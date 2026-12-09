@@ -19,7 +19,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "resume-tailor", "scripts")
-TEMPLATES = os.path.join(ROOT, "templates")
+TEMPLATES = os.path.join(ROOT, "resume-tailor", "templates")
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 HAS_TEX = all(shutil.which(t) for t in ("pdflatex", "pdfinfo", "pdftotext"))
 needs_tex = unittest.skipUnless(HAS_TEX, "pdflatex/pdfinfo/pdftotext not installed")
@@ -80,6 +80,20 @@ class TestSkillFile(unittest.TestCase):
         fields = dict(l.split(": ", 1) for l in fm.strip().splitlines())
         self.assertEqual(fields["name"], "resume-tailor")
         self.assertLessEqual(len(fields["description"]), 1024, "skill format caps description at 1,024 chars")
+        self.assertNotIn("model", fields, "keep frontmatter portable across agy, claude, and codex")
+        self.assertNotIn("effort", fields, "keep frontmatter portable across agy, claude, and codex")
+
+    def test_workspace_discovery_and_bundled_templates(self):
+        manifest = json.loads(read(os.path.join(ROOT, ".agents", "skills.json")))
+        self.assertIn({"path": ".", "include_only": ["resume-tailor"]}, manifest.get("entries", []))
+        for rel in ((".agents", "skills", "resume-tailor", "SKILL.md"),
+                    (".claude", "skills", "resume-tailor", "SKILL.md")):
+            p = os.path.join(ROOT, *rel)
+            if os.path.islink(os.path.dirname(p)):
+                self.assertEqual(os.path.realpath(p), os.path.realpath(os.path.join(ROOT, "resume-tailor", "SKILL.md")))
+        for name in ("ATS_Classic_Resume.tex", "Candidate_Name_Resume.tex", "Engineering_Manager_Resume.tex",
+                     "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex", "Sidebar_Two_Column_Resume.tex"):
+            self.assertTrue(os.path.exists(os.path.join(TEMPLATES, name)), name)
 
     def test_no_personal_files_tracked(self):
         r = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
@@ -89,6 +103,7 @@ class TestSkillFile(unittest.TestCase):
         for path in ("resume-tailor/config.json", "resume-tailor/references/evidence-bank.md",
                      "resume-tailor/references/recent-applications.md"):
             self.assertNotIn(path, tracked)
+        self.assertFalse([p for p in tracked if p.startswith(".resume-tailor/")])
 
 
 class TestInitProfile(Base):
@@ -221,6 +236,60 @@ class TestInitProfile(Base):
         before = sorted(os.listdir(os.path.join(ROOT, "resume-tailor", "references")))
         run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
         self.assertEqual(before, sorted(os.listdir(os.path.join(ROOT, "resume-tailor", "references"))))
+
+    def test_local_profile_works_in_workspace_sandbox(self):
+        ws = os.path.join(self.tmp, "workspace")
+        fake_home = os.path.join(self.tmp, "home")
+        os.makedirs(ws)
+        os.makedirs(fake_home)
+        env = {k: v for k, v in os.environ.items() if k not in ("RESUME_TAILOR_HOME", "RESUME_TAILOR_CONFIG")}
+        env["HOME"] = fake_home
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "init_profile.py"),
+                            "--local", "--resume", os.path.join(FIXTURES, "sales.md")],
+                           capture_output=True, text=True, env=env, cwd=ws)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        local_prof = os.path.join(ws, ".resume-tailor")
+        cfg = json.loads(read(os.path.join(local_prof, "config.json")))
+        self.assertEqual(os.path.realpath(cfg["output_dir"]), os.path.realpath(os.path.join(local_prof, "resumes")))
+        # check_variant.py discovers .resume-tailor automatically without RESUME_TAILOR_HOME
+        chk = subprocess.run([sys.executable, os.path.join(SCRIPTS, "check_variant.py"), "--check-setup"],
+                             capture_output=True, text=True, env=env, cwd=ws)
+        self.assertIn("config loaded from", chk.stdout)
+        self.assertIn(os.path.join(".resume-tailor", "config.json"), chk.stdout)
+
+    def test_existing_global_profile_is_kept_and_moved_template_resolves(self):
+        ws = os.path.join(self.tmp, "ws_existing")
+        fake_home = os.path.join(self.tmp, "home_existing")
+        glob_prof = os.path.join(fake_home, ".config", "resume-tailor")
+        os.makedirs(ws)
+        os.makedirs(glob_prof)
+        old_tpl_path = os.path.join(ROOT, "templates", "ATS_Classic_Resume.tex")
+        write(os.path.join(glob_prof, "config.json"), json.dumps({"base_resume": old_tpl_path}))
+        write(os.path.join(glob_prof, "evidence-bank.md"), "**Claim:** Kept.\n")
+        env = {k: v for k, v in os.environ.items() if k not in ("RESUME_TAILOR_HOME", "RESUME_TAILOR_CONFIG")}
+        env["HOME"] = fake_home
+        chk = subprocess.run([sys.executable, os.path.join(SCRIPTS, "check_variant.py"), "--check-setup"],
+                             capture_output=True, text=True, env=env, cwd=ws)
+        self.assertIn(os.path.join(glob_prof, "config.json"), chk.stdout)
+        self.assertIn(os.path.join("resume-tailor", "templates", "ATS_Classic_Resume.tex"), chk.stdout)
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "POSIX non-root chmod test")
+    def test_readonly_home_falls_back_to_local_profile(self):
+        ws = os.path.join(self.tmp, "ro_workspace")
+        ro_home = os.path.join(self.tmp, "ro_home")
+        os.makedirs(ws)
+        os.makedirs(ro_home)
+        os.chmod(ro_home, 0o555)
+        try:
+            env = {k: v for k, v in os.environ.items() if k not in ("RESUME_TAILOR_HOME", "RESUME_TAILOR_CONFIG")}
+            env["HOME"] = ro_home
+            r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "init_profile.py"),
+                                "--resume", os.path.join(FIXTURES, "sales.md")],
+                               capture_output=True, text=True, env=env, cwd=ws)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(os.path.exists(os.path.join(ws, ".resume-tailor", "config.json")))
+        finally:
+            os.chmod(ro_home, 0o755)
 
 
 class TestCheckSetup(Base):

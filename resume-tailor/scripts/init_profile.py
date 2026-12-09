@@ -9,9 +9,9 @@ Reads any LaTeX layout (the bundled template gives the most exact draft), Word
 LaTeX file, so a non-LaTeX resume drafts the profile now and fills in
 base_resume when you rerun this with a .tex version.
 
-Writes three files to your profile folder (~/.config/resume-tailor/, or
-$RESUME_TAILOR_HOME), outside the skill folder so they're never committed with
-the repo:
+Writes three files to your profile folder (~/.config/resume-tailor/,
+$RESUME_TAILOR_HOME, or <repo>/.resume-tailor/ with --local), outside the skill
+folder so they're never committed with the repo:
   config.json              your base resume path, variant filename, page limit,
                            tagline parts, and empty scope lists for you to fill
                            (skills that appear only in your skills table are
@@ -29,12 +29,33 @@ import unicodedata
 import os
 import re
 import sys
+import tempfile
 
-SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKILL_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+REPO_ROOT = os.path.dirname(SKILL_DIR)
 
 
-def profile_dir():
-    return os.path.expanduser(os.environ.get("RESUME_TAILOR_HOME") or "~/.config/resume-tailor")
+def local_profile_dir():
+    cwd = os.getcwd()
+    try:
+        in_repo = os.path.exists(os.path.join(REPO_ROOT, ".gitignore")) and (
+            os.path.commonpath([os.path.realpath(cwd), REPO_ROOT]) == REPO_ROOT
+        )
+    except ValueError:
+        in_repo = False
+    return os.path.join(REPO_ROOT, ".resume-tailor") if in_repo else os.path.abspath(".resume-tailor")
+
+
+def profile_dir(local=False):
+    if local:
+        return local_profile_dir()
+    env = os.environ.get("RESUME_TAILOR_HOME")
+    if env:
+        return os.path.expanduser(env)
+    loc = local_profile_dir()
+    if os.path.exists(os.path.join(loc, "config.json")):
+        return loc
+    return os.path.expanduser("~/.config/resume-tailor")
 
 
 def strip_comments(tex):
@@ -533,6 +554,8 @@ def main():
     ap.add_argument("--resume", required=True,
                     help="Your resume: any LaTeX layout (.tex), Word (.docx), PDF, Markdown or plain text")
     ap.add_argument("--write-evidence-bank", action="store_true", help=argparse.SUPPRESS)  # always on now
+    ap.add_argument("--local", action="store_true",
+                    help="Store profile and default output_dir in gitignored .resume-tailor/ (for workspace sandboxes)")
     ap.add_argument("--force", action="store_true", help="Overwrite existing profile files")
     a = ap.parse_args()
 
@@ -548,8 +571,25 @@ def main():
     # Convention: First_Last_Resume.tex -> First_Last_resume.tex for variants
     var_name = (stem[:-7] + "_resume.tex") if stem.endswith("_Resume") else (stem + "_variant.tex")
 
-    prof = profile_dir()
-    os.makedirs(prof, exist_ok=True)
+    is_local = a.local
+    prof = profile_dir(local=is_local)
+    try:
+        os.makedirs(prof, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=prof, prefix=".probe-", delete=True):
+            pass
+    except OSError:
+        if is_local or os.environ.get("RESUME_TAILOR_HOME"):
+            raise
+        if os.path.exists(os.path.join(prof, "config.json")):
+            sys.exit(f"Error: existing profile at {prof} is read-only in this sandbox. "
+                     " Grant write access to update it, or pass --local to create a separate workspace profile.")
+        is_local = True
+        prof = local_profile_dir()
+        os.makedirs(prof, exist_ok=True)
+        print(f"Note: ~/.config/resume-tailor is read-only in this sandbox; using {prof} (gitignored).")
+    else:
+        if os.path.abspath(prof) == os.path.abspath(local_profile_dir()) and not os.environ.get("RESUME_TAILOR_HOME"):
+            is_local = True
     print(f"Profile folder: {prof}")
     cfg_path = os.path.join(prof, "config.json")
 
@@ -569,6 +609,8 @@ def main():
         example_cfg_path = os.path.join(SKILL_DIR, "config.example.json")
         cfg = json.load(open(example_cfg_path, encoding="utf-8")) if os.path.exists(example_cfg_path) else {}
         cfg = {k: v for k, v in cfg.items() if not k.startswith("_")}
+        if is_local and not is_tex:
+            cfg["output_dir"] = os.path.join(prof, "resumes")
         cfg.update({"base_resume": "", "variant_filename": ""}, **tex_fields)
         cfg["tagline_parts"] = [p for p in parsed["tagline_parts"] if p]
         cfg["_suggested_skills_only"] = parsed["skills_only_detected"]
@@ -606,9 +648,9 @@ def main():
     step = 1
     if not is_tex:
         print(f"  {step}. Tailoring edits and checks a LaTeX file. Ask your agent to convert this resume to LaTeX")
-        print("     (keeping your own look, or using templates/ATS_Classic_Resume.tex for a plain")
-        print("     black-and-white ATS layout, templates/Candidate_Name_Resume.tex for the accented")
-        print("     layout or templates/Sidebar_Two_Column_Resume.tex for a sidebar layout), then run")
+        print("     (keeping your own look, or using resume-tailor/templates/ATS_Classic_Resume.tex for a plain")
+        print("     black-and-white ATS layout, resume-tailor/templates/Candidate_Name_Resume.tex for the accented")
+        print("     layout or resume-tailor/templates/Sidebar_Two_Column_Resume.tex for a sidebar layout), then run")
         print("     init_profile.py --resume <that .tex>: it fills in base_resume")
         print("     and drafts your evidence bank, or keeps the one already drafted.")
         step += 1

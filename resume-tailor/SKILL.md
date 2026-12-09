@@ -1,8 +1,6 @@
 ---
 name: resume-tailor
 description: Tailor the user's LaTeX resume to one job posting, for any career, compiled to PDF and ATS-verified. Re-points the title, tagline and summary, re-orders and re-words bullets within verified evidence, then reads the application form to report a cover letter field or written questions. Use when the user shares a job posting (Greenhouse, Lever, Ashby, LinkedIn, Indeed, a careers page, or pasted text) and wants the resume tailored, re-pointed or keyword-matched ("tailor my resume for this", "make a resume variant for X", "does my resume match this posting"), or says "set up resume-tailor". Also use to revise or audit a tailored variant, adapt one to another posting, build a batch of variants, or fill in the evidence bank. Not for writing cover letters.
-model: opus
-effort: medium
 ---
 
 # Resume Tailorer
@@ -27,8 +25,10 @@ mostly re-ordering and re-pointing. A good pass rewrites few bullets.
 ## Where things are
 
 **The user's profile** lives outside this skill folder, in
-`~/.config/resume-tailor/` (or `$RESUME_TAILOR_HOME` when set). Never write
-personal files into the skill folder: it may be a public git checkout.
+`~/.config/resume-tailor/` (or `$RESUME_TAILOR_HOME` when set), or in the
+gitignored `<repo>/.resume-tailor/` folder when initialized with `--local` (for
+workspace-sandboxed sessions where `~/.config` is read-only). Never write
+personal files into the `resume-tailor/` skill folder itself: it may be a public git checkout.
 - `config.json`: `base_resume`, `output_dir`, `variant_filename`,
   `max_pages`, the scope lists (`skills_only`, `off_surface`,
   `do_not_write`, `custom_scope_fails`, `tagline_parts`,
@@ -46,25 +46,30 @@ personal files into the skill folder: it may be a public git checkout.
 If the profile folder or `config.json` is missing, go to **First run**
 before anything else.
 
-**Skill files**, next to this `SKILL.md`:
-- `references/bullet-craft.md`: register, sentence shape, verb ceiling,
+**Skill files**, next to this `SKILL.md` (in command examples below, `<skill>`
+is the directory containing this `SKILL.md`, e.g. `resume-tailor/`):
+- [`templates/`](./templates/): bundled ATS-verified LaTeX layouts
+  (`ATS_Classic_Resume.tex`, `Engineering_Manager_Resume.tex`,
+  `Candidate_Name_Resume.tex`, `Nurse_Example_Resume.tex`,
+  `Sales_Example_Resume.tex`, `Sidebar_Two_Column_Resume.tex`).
+- [`references/bullet-craft.md`](./references/bullet-craft.md): register, sentence shape, verb ceiling,
   banlist, metrics, tagline parts, skills-section rules, ATS rules, and the
   four gates. Read it before rewriting any bullet.
-- `references/evidence-bank.example.md` and
-  `references/recent-applications.example.md`: filled-in examples of the two
+- [`references/evidence-bank.example.md`](./references/evidence-bank.example.md) and
+  [`references/recent-applications.example.md`](./references/recent-applications.example.md): filled-in examples of the two
   profile files, for reference only. Never treat them as the user's facts.
-- `references/fetching.md`: what to do when a posting won't load.
-- `scripts/init_profile.py`: drafts the profile from the user's resume in
+- [`references/fetching.md`](./references/fetching.md): what to do when a posting won't load.
+- [`scripts/init_profile.py`](./scripts/init_profile.py): drafts the profile from the user's resume in
   any format (LaTeX, `.docx`, PDF, Markdown, text).
-- `scripts/check_variant.py`: the mechanical gates (step 8) and
+- [`scripts/check_variant.py`](./scripts/check_variant.py): the mechanical gates (step 8) and
   `--check-setup`.
-- `scripts/check_application.py`: reads the posting's application form
+- [`scripts/check_application.py`](./scripts/check_application.py): reads the posting's application form
   (cover letter field, written questions) for step 10.
-- `scripts/find_posting.py`: optional lookup for a local job-search
+- [`scripts/find_posting.py`](./scripts/find_posting.py): optional lookup for a local job-search
   pipeline cache.
 
 **Resume files** live under `output_dir` from the config (default
-`~/Documents/resumes/`):
+`~/Documents/resumes/`, or `<repo>/.resume-tailor/resumes/` with `--local`):
 - `base_resume` (e.g. `First_Last_Resume.tex`, capital `R`) is the
   canonical base.
 - A new variant goes in `toApply/<Company>/<variant_filename>` (e.g.
@@ -72,8 +77,11 @@ before anything else.
   and `keywords.txt`. The folder moves up to `<Company>/` once applied.
 
 How you reach them depends on the session:
-- **A coding agent on the machine (Claude Code, Codex, or similar):** use
-  the paths directly.
+- **A coding agent on the machine (Antigravity / `agy`, Claude Code, Codex, or similar):** use
+  the paths directly. If your command sandbox restricts writes to the open
+  workspace (standard in `agy` and `codex`), pass `--local` to `init_profile.py`
+  so the profile and resumes stay inside gitignored `<repo>/.resume-tailor/`, or
+  request user permission before writing outside the workspace.
 - **Cloud session linked to the computer:** use the device shell on that
   folder. Compile there when `pdflatex` is available. Otherwise stage just
   the `.tex` into the workspace, compile there, and write the results back
@@ -109,7 +117,8 @@ user approving work they never saw. The checkpoints:
    the user's OS from the README; don't install system packages without
    asking.
 2. **Draft the profile from whatever resume they have.** Run
-   `python3 <skill>/scripts/init_profile.py --resume <file>`. It reads any
+   `python3 <skill>/scripts/init_profile.py --resume <file>` (add `--local` in
+   a workspace-only sandbox where `~/.config` is read-only). It reads any
    LaTeX layout, Word `.docx`, PDF, Markdown or plain text, and writes
    `config.json`, `evidence-bank.md` and `recent-applications.md` to the
    profile folder (never overwriting without `--force`). Read the drafted
@@ -138,8 +147,8 @@ user approving work they never saw. The checkpoints:
        lands inside the experience bullets. If you saw that in the PDF's
        text layer, say so. Don't offer (A) for a two-column resume without
        that sentence next to it.
-     - (C) **Start from a bundled layout** in the repo checkout's
-       `templates/` (one level above this skill folder): every bundled
+     - (C) **Start from a bundled layout** in [`templates/`](./templates/)
+       inside this skill folder: every bundled
        layout gets every mechanical check. Let the user pick a style:
        - **Classic monochrome ATS** (`ATS_Classic_Resume.tex`): plain
          black-and-white sans-serif layout with left-aligned headings and
@@ -354,7 +363,7 @@ nothing gets written to a file before the user approves. Format it as
 Present real choices as labeled options (A/B/C) with a recommendation.
 Examples: which of two titles to use, or whether to drop a bullet or cut
 words to hold the page limit. If your agent has a multiple-choice question
-tool (Claude Code's AskUserQuestion, for example), use it; otherwise list
+tool (such as `ask_question` in Antigravity or `AskUserQuestion` in Claude Code), use it; otherwise list
 the options in plain text and wait.
 Write the approved set as an exact spec, with the literal old and new
 strings, so it can be applied cleanly on "execute."
@@ -445,7 +454,10 @@ python3 <skill>/scripts/check_application.py "$OUT/toApply/<Company>" --save
 ```
 
 It takes the URL from line 1 of `job_description.txt` and reads the form
-from the job board's public endpoint (Greenhouse, Lever, Ashby). A LinkedIn
+from the job board's public endpoint (Greenhouse, Lever, Ashby) over HTTPS. In a
+network-disabled command sandbox (`agy`, `codex`), run just this command with
+network permission (if approved by the user); if offline, report `NOT CHECKED`
+and ask the user what the application form requires. A LinkedIn
 link is looked up by company and title (`--company`/`--title`, or a
 `pipeline_review.md` from a job-search pipeline) on the company's own
 Greenhouse, Lever or Ashby board. The output gives the cover letter field
@@ -570,7 +582,7 @@ the same edit. A "do not write" phrase that keeps recurring goes into
 
 Never edit the skill's own files to record the user's facts: they belong in
 the profile. If the user changes the skill itself, back it up first to
-a dated folder outside the skill (e.g. `~/.claude/skill-backups/<date>/` or
-`~/.agents/skill-backups/<date>/`). If the skill is also uploaded to a web
+a dated folder outside the skill (e.g. `~/.gemini/config/skill-backups/<date>/`,
+`~/.claude/skill-backups/<date>/`, or `~/.agents/skill-backups/<date>/`). If the skill is also uploaded to a web
 app (claude.ai, ChatGPT), remind the user to re-upload the zipped folder
 after editing: the synced copy there is separate.

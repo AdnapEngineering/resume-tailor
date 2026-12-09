@@ -34,12 +34,30 @@ import shutil
 import subprocess
 import sys
 
-SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKILL_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+REPO_ROOT = os.path.dirname(SKILL_DIR)
+
+
+def local_profile_dir():
+    cwd = os.getcwd()
+    try:
+        in_repo = os.path.exists(os.path.join(REPO_ROOT, ".gitignore")) and (
+            os.path.commonpath([os.path.realpath(cwd), REPO_ROOT]) == REPO_ROOT
+        )
+    except ValueError:
+        in_repo = False
+    return os.path.join(REPO_ROOT, ".resume-tailor") if in_repo else os.path.abspath(".resume-tailor")
 
 
 def profile_dir():
     """Where the user's own files live: never inside the skill folder."""
-    return os.path.expanduser(os.environ.get("RESUME_TAILOR_HOME") or "~/.config/resume-tailor")
+    env = os.environ.get("RESUME_TAILOR_HOME")
+    if env:
+        return os.path.expanduser(env)
+    loc = local_profile_dir()
+    if os.path.exists(os.path.join(loc, "config.json")):
+        return loc
+    return os.path.expanduser("~/.config/resume-tailor")
 
 
 def bank_path():
@@ -163,6 +181,12 @@ def load_config(explicit_path=None):
                 user_cfg = json.load(f)
             cfg.update({k: v for k, v in user_cfg.items() if not k.startswith("_")})
             break
+    old_tpl = os.path.join(REPO_ROOT, "templates") + os.sep
+    base_exp = os.path.expanduser(cfg.get("base_resume") or "")
+    if base_exp.startswith(old_tpl) and not os.path.exists(base_exp):
+        moved = os.path.join(SKILL_DIR, "templates", base_exp[len(old_tpl):])
+        if os.path.exists(moved):
+            cfg["base_resume"] = moved
     cfg["_loaded_from"] = loaded_from
     return cfg
 

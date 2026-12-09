@@ -14,6 +14,7 @@ __pycache__/
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+resume-tailor/templates/*.pdf
 templates/*.pdf
 
 # OS / Editor files
@@ -23,6 +24,7 @@ templates/*.pdf
 .vscode/
 .idea/
 
-# Personal profile files, if someone points RESUME_TAILOR_HOME inside the repo
+# Personal profile files, if someone points RESUME_TAILOR_HOME inside the repo or uses --local
+.resume-tailor/
 resume-tailor/references/evidence-bank.md
 resume-tailor/references/recent-applications.md
