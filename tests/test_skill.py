@@ -835,14 +835,14 @@ class TestApplicationForm(unittest.TestCase):
                 return ashby_gql
             raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
 
-        # Folder with LinkedIn URL + pipeline_review.md resolves to Ashby and saves application_form.json
+        # Folder with LinkedIn URL + --title resolves to Ashby and saves application_form.json
         folder = os.path.join(self.tmp, "Ledgerly")
         os.makedirs(folder)
         write(os.path.join(folder, "job_description.txt"), "https://www.linkedin.com/jobs/view/12345\nFull JD text\n")
-        write(os.path.join(folder, "pipeline_review.md"), "Company / title: Ledgerly / Senior Account Executive\n")
         out = io.StringIO()
         with mock.patch.object(self.mod, "fetch", side_effect=fake_fetch), \
-             mock.patch.object(sys, "argv", ["check_application.py", folder, "--save"]), \
+             mock.patch.object(sys, "argv", ["check_application.py", folder, "--save",
+                                               "--title", "Senior Account Executive"]), \
              redirect_stdout(out):
             self.mod.main()
         self.assertIn("RESOLVED:", out.getvalue())
@@ -865,61 +865,6 @@ class TestApplicationForm(unittest.TestCase):
              redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as cm2:
             self.mod.main()
         self.assertEqual(cm2.exception.code, 2)
-
-
-class TestFindPosting(unittest.TestCase):
-    """Offline tests for find_posting.py against a temporary JOB_PIPELINE_DATA cache."""
-
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="rt-pipe-")
-        write(os.path.join(self.tmp, "enriched_jobs.json"), json.dumps([
-            {
-                "company": "Ledgerly",
-                "title": "Senior Account Executive",
-                "url": "https://jobs.ashbyhq.com/ledgerly/1",
-                "salary": "$160K-$190K",
-                "description_full": "A" * 700,
-            }
-        ]))
-        # Duplicate URL in digest_matches.json must be deduplicated
-        write(os.path.join(self.tmp, "digest_matches.json"), json.dumps([
-            {"company": "Ledgerly", "title": "Senior Account Executive", "url": "https://jobs.ashbyhq.com/ledgerly/1"}
-        ]))
-        write(os.path.join(self.tmp, "linkedin_details_cache.json"), json.dumps({
-            "998877": {
-                "details": {
-                    "description": " Cedarline Logistics is hiring an Operations Manager in Austin.",
-                    "job_url_direct": "https://careers.cedarline.example/ops",
-                    "job_level": "Mid-Senior",
-                }
-            }
-        }))
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def run_finder(self, *args):
-        env = dict(os.environ, JOB_PIPELINE_DATA=self.tmp)
-        return subprocess.run([sys.executable, os.path.join(SCRIPTS, "find_posting.py"), *args],
-                              capture_output=True, text=True, env=env)
-
-    def test_finds_deduplicates_truncates_and_supports_full_and_linkedin_cache(self):
-        r = self.run_finder("Ledgerly", "--title", "Account Executive")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout.count("https://jobs.ashbyhq.com/ledgerly/1"), 1)
-        self.assertIn("...", r.stdout)
-
-        r_full = self.run_finder("Ledgerly", "--full")
-        self.assertEqual(r_full.returncode, 0)
-        self.assertIn("A" * 700, r_full.stdout)
-
-        r_li = self.run_finder("Cedarline", "--title", "Operations Manager")
-        self.assertEqual(r_li.returncode, 0)
-        self.assertIn("https://www.linkedin.com/jobs/view/998877", r_li.stdout)
-
-        r_miss = self.run_finder("NoSuchCompany")
-        self.assertEqual(r_miss.returncode, 1)
-        self.assertIn("No pipeline record", r_miss.stderr)
 
 
 if __name__ == "__main__":

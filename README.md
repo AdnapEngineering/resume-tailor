@@ -95,8 +95,7 @@ resume-tailor/
     └── scripts/
         ├── init_profile.py            # Drafts your profile from any resume (.tex, .docx, .pdf, .md, .txt)
         ├── check_variant.py           # Mechanical compiler + ATS/scope/metric/shape verification gate
-        ├── check_application.py       # Reads the application form: cover letter field, written questions
-        └── find_posting.py            # Optional lookup helper for local job-search-pipeline caches
+        └── check_application.py       # Reads the application form: cover letter field, written questions
 ```
 
 ---

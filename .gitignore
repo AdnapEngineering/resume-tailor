@@ -15,7 +15,6 @@ __pycache__/
 *.fdb_latexmk
 *.synctex.gz
 resume-tailor/templates/*.pdf
-templates/*.pdf
 
 # OS / Editor files
 .DS_Store
