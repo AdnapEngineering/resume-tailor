@@ -1,4 +1,4 @@
-% Engineering_Manager_Resume.tex — Base resume for people-leadership roles (engineering manager, R&D manager, director)
+% Leadership_Resume.tex — Base resume for people-leadership roles (engineering manager, R&D manager, director)
 % Built for readers who hire on leadership scope: a summary and a leadership value proposition up front,
 % each role opening with a scope line (team size, product lines), and technical skills last.
 % Example content: an engineering manager in surgical robotics.
@@ -14,9 +14,9 @@
 %                                 Write the role in mixed case: it is set in capitals on the page.
 %   \summaryhead{...}             the "Executive Summary" head: looks like \sectionhead but keeps
 %                                 the summary paragraph readable by the checks
-%   \company{Name}{Location}      stores the employer; the next \roleline prints it
-%   \roleline{Title}{extra}{dates}  "Title | Company, Location" with dates on the right
-%   \skillrow{Category}{items}    one skills bullet with a bold category
+%   \company{Name}{Location}      the employer line, location on the right
+%   \roleline{Title}{extra}{dates}  the bold job title with dates on the right
+%   \skillrow{Category}{items}    one skills row: bold category, then the items (no bullet)
 
 \documentclass[11pt,letterpaper]{article}
 
@@ -31,7 +31,10 @@
 \usepackage[T1]{fontenc}
 \usepackage[scaled=0.92]{helvet}
 \renewcommand{\familydefault}{\sfdefault}
-\usepackage{microtype}
+\usepackage[expansion=false]{microtype}  % font expansion is for justified text; ragged-right lines don't need it
+\usepackage{ragged2e}  % ragged-right body: even word spacing, no stretched lines
+\hyphenpenalty=10000  % no hyphenated words at line ends (they split keywords in ATS text)
+\setlength{\RaggedRightRightskip}{0pt plus 4em}  % with no hyphens, a short line must stay acceptable
 % fi/fl ligatures can extract as single glyphs (whitﬁeld), breaking emails and keywords in ATS text
 \DisableLigatures[f]{encoding = *, family = *}
 \pdfgentounicode=1
@@ -42,7 +45,7 @@
 \definecolor{headblue}{HTML}{2F5496}
 \definecolor{linkblue}{HTML}{0563C1}
 
-\linespread{1.0}
+\linespread{1.04}
 \setlength{\parindent}{0pt}
 \raggedbottom
 
@@ -75,24 +78,23 @@
 	\fi}
 \newcommand{\summaryhead}[1]{\blockhead{#1}}
 
-% ---------- Role header ----------
+% ---------- Role header: employer line, then the bold job title and dates ----------
+% \company{NAME}{Location}   \roleline{Title}{extra}{dates}
 % dates take a single ASCII hyphen (08/2023 - 06/2026): `--` renders as an en-dash that ATS imports drop
-\newcommand{\currentco}{}
-\newcommand{\currentloc}{}
-\newcommand{\company}[2]{\renewcommand{\currentco}{#1}\renewcommand{\currentloc}{#2}}
-\newcommand{\roleline}[3]{\par\needspace{5\baselineskip}\vspace{6pt}%
-	{\bfseries #1#2 \,$\vert$\, \currentco}{, \currentloc}\hfill{\bfseries #3}\par\vspace{1pt}}
+\newcommand{\company}[2]{\par\needspace{5\baselineskip}\vspace{7pt}{#1\hfill #2}\par\vspace{1pt}}
+\newcommand{\roleline}[3]{{\bfseries #1#2}\hfill #3\par\vspace{1pt}}
 \newcommand{\scopeline}[1]{{\itshape #1}\par\vspace{1pt}}
 
-% ---------- Skills bullet (drawn by hand, not \item, so the bullet checks skip it) ----------
-\newcommand{\skillrow}[2]{{\raggedright\leftskip=1.6em\parindent=-1.0em\textbullet\hspace{0.62em}{\bfseries #1:} #2\par}\vspace{1.5pt}}
+% ---------- Skills row: bold category run in, hanging indent, no bullet (only accomplishments are bullets) ----------
+\newcommand{\skillrow}[2]{{\RaggedRight\leftskip=1em\parindent=-1em{\bfseries #1:}\enspace #2\par}\vspace{2pt}}
 
 % ---------- Tight bullets ----------
-\setlist[itemize]{leftmargin=1.6em, itemsep=1.5pt, parsep=0pt, topsep=2pt, label=\textbullet}
+\setlist[itemize]{leftmargin=1.4em, itemsep=2.5pt, parsep=0pt, topsep=3pt, label=\textbullet}
 
 \newcommand{\til}{\textasciitilde}
 
 \begin{document}
+	\RaggedRight
 	\thispagestyle{firstpage}
 
 	% ---------- Header ----------
@@ -111,8 +113,8 @@
 	\begin{itemize}
 		\item {\bfseries Building Teams:} Wrote the team's career ladder and promotion criteria, with 2 engineers promoted to staff level.
 		\item {\bfseries Delivery:} Set quarterly roadmaps with Product and Clinical, shipping 5 of 6 milestones on time.
-		\item {\bfseries Quality \& Compliance:} Owned the drive subsystem's design history and risk files through an FDA audit with zero findings.
-		\item {\bfseries Operating Cadence:} Introduced weekly risk burndown and monthly architecture reviews, giving leadership one view of risk.
+		\item {\bfseries Quality \& Compliance:} Owned the drive subsystem's design history and risk files through a zero-finding FDA audit.
+		\item {\bfseries Operating Cadence:} Added weekly risk burndowns and monthly design reviews, giving leadership one view of risk.
 	\end{itemize}
 
 	\sectionhead{Professional Experience}
@@ -121,9 +123,9 @@
 	\roleline{Engineering Manager,}{ Arm \& Instrument Drive}{03/2023 - Present}
 	\scopeline{Leads 9 mechanical, controls and test engineers who own the robot arm, instrument drive and sterile interface.}
 	\begin{itemize}
-		\item {\bfseries Team Scale-Up:} Grew the team from 3 to 9 engineers and paired each hire with a mentor, reaching full productivity in 10 weeks.
-		\item {\bfseries Late Changes:} Moved design-for-assembly reviews ahead of prototype builds, cutting late changes from 38 to 17 per program.
-		\item {\bfseries Instrument Drive:} Led a 4-axis instrument drive from concept through verification, meeting 0.1 mm positioning on the first build.
+		\item {\bfseries Team Scale-Up:} Grew the team from 3 to 9 engineers, each paired with a mentor, at full productivity in 10 weeks.
+		\item {\bfseries Late Changes:} Moved assembly reviews ahead of prototype builds, cutting late changes from 38 to 17 per program.
+		\item {\bfseries Instrument Drive:} Led a 4-axis instrument drive through verification, meeting 0.1 mm positioning on the first build.
 		\item {\bfseries Clearance:} Delivered the drive subsystem's verification evidence for a 510(k) submission cleared in 5 months.
 	\end{itemize}
 
@@ -142,8 +144,8 @@
 	\end{itemize}
 
 	\sectionhead{Education \& Certifications}
-	{\bfseries M.S., Mechanical Engineering} \,$\vert$\, Georgia Institute of Technology\par
-	{\bfseries B.S., Mechanical Engineering} \,$\vert$\, North Carolina State University\par
+	{\bfseries M.S., Mechanical Engineering} \,$\vert$\, Georgia Institute of Technology\hfill Atlanta, GA\par
+	{\bfseries B.S., Mechanical Engineering} \,$\vert$\, North Carolina State University\hfill Raleigh, NC\par
 	\vspace{3pt}
 	{\bfseries Certifications:} Project Management Professional (PMP) \,$\cdot$\, ASQ Certified Reliability Engineer\par
 

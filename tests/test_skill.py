@@ -30,10 +30,10 @@ HAS_TEX = all(shutil.which(t) for t in ("pdflatex", "pdfinfo", "pdftotext"))
 needs_tex = unittest.skipUnless(HAS_TEX, "pdflatex/pdfinfo/pdftotext not installed")
 
 TEMPLATE_NAMES = (
-    "ATS_Classic_Resume.tex",
-    "Candidate_Name_Resume.tex",
-    "Sidebar_Two_Column_Resume.tex",
-    "Engineering_Manager_Resume.tex",
+    "Classic_Resume.tex",
+    "Serif_Accent_Resume.tex",
+    "Sidebar_Resume.tex",
+    "Leadership_Resume.tex",
 )
 # Non-software resumes in the template layout, gated alongside the templates:
 # the worked example's base (sales) and a test fixture (nursing).
@@ -169,9 +169,9 @@ class TestSkillFile(unittest.TestCase):
 
 class TestInitProfile(Base):
     def test_template_resumes_parse_exactly(self):
-        for name, employers in (("ATS_Classic_Resume.tex", 2), ("Candidate_Name_Resume.tex", 3),
+        for name, employers in (("Classic_Resume.tex", 2), ("Serif_Accent_Resume.tex", 3),
                                 ("nurse_resume.tex", 2), ("Sam_Okafor_Resume.tex", 2),
-                                ("Sidebar_Two_Column_Resume.tex", 3), ("Engineering_Manager_Resume.tex", 3)):
+                                ("Sidebar_Resume.tex", 3), ("Leadership_Resume.tex", 3)):
             with self.subTest(name):
                 home = os.path.join(self.tmp, name)
                 r = run("init_profile.py", "--resume", GATED_RESUMES[name], home=home)
@@ -179,11 +179,11 @@ class TestInitProfile(Base):
                 self.assertIn(f"template LaTeX): {employers} employer(s)", r.stdout)
 
     def test_skills_table_keeps_escaped_ampersands(self):
-        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"), home=self.home)
         self.assertIn("- **APIs & Services:** REST, gRPC & Protocol Buffers", self.bank())
 
     def test_starter_lists_are_empty(self):
-        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"), home=self.home)
         cfg = self.config()
         for key in ("skills_only", "off_surface", "do_not_write", "custom_scope_fails"):
             self.assertEqual(cfg[key], [], key)
@@ -240,7 +240,7 @@ class TestInitProfile(Base):
 
         # 2-column PDF (with real bullets and sidebar skills) is flagged and skips scrambled drafts
         home2 = os.path.join(self.tmp, "profile2")
-        tex2 = self.copy(os.path.join(TEMPLATES, "Sidebar_Two_Column_Resume.tex"))
+        tex2 = self.copy(os.path.join(TEMPLATES, "Sidebar_Resume.tex"))
         subprocess.run(["pdflatex", "-interaction=nonstopmode", os.path.basename(tex2)],
                        cwd=self.tmp, capture_output=True)
         r2 = run("init_profile.py", "--resume", tex2[:-4] + ".pdf", home=home2)
@@ -317,7 +317,7 @@ class TestInitProfile(Base):
 
     def test_never_writes_into_the_skill_folder(self):
         before = sorted(os.listdir(os.path.join(ROOT, "resume-tailor", "references")))
-        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"), home=self.home)
         self.assertEqual(before, sorted(os.listdir(os.path.join(ROOT, "resume-tailor", "references"))))
 
     def test_local_profile_works_in_workspace_sandbox(self):
@@ -346,7 +346,7 @@ class TestInitProfile(Base):
         glob_prof = os.path.join(fake_home, ".config", "resume-tailor")
         os.makedirs(ws)
         os.makedirs(glob_prof)
-        old_tpl_path = os.path.join(ROOT, "templates", "ATS_Classic_Resume.tex")
+        old_tpl_path = os.path.join(ROOT, "templates", "Classic_Resume.tex")
         write(os.path.join(glob_prof, "config.json"), json.dumps({"base_resume": old_tpl_path}))
         write(os.path.join(glob_prof, "evidence-bank.md"), "**Claim:** Kept.\n")
         env = {k: v for k, v in os.environ.items() if k not in ("RESUME_TAILOR_HOME", "RESUME_TAILOR_CONFIG")}
@@ -354,7 +354,7 @@ class TestInitProfile(Base):
         chk = subprocess.run([sys.executable, os.path.join(SCRIPTS, "check_variant.py"), "--check-setup"],
                              capture_output=True, text=True, env=env, cwd=ws)
         self.assertIn(os.path.join(glob_prof, "config.json"), chk.stdout)
-        self.assertIn(os.path.join("resume-tailor", "templates", "ATS_Classic_Resume.tex"), chk.stdout)
+        self.assertIn(os.path.join("resume-tailor", "templates", "Classic_Resume.tex"), chk.stdout)
 
     @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "POSIX non-root chmod test")
     def test_readonly_home_falls_back_to_local_profile(self):
@@ -382,14 +382,14 @@ class TestCheckSetup(Base):
         self.assertTrue(any("no config.json" in l for l in lines(r.stdout, "FAIL")))
 
     def test_counts_todos_after_init(self):
-        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), home=self.home)
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"), home=self.home)
         r = run("check_variant.py", "--check-setup", home=self.home)
         self.assertTrue(any("22 TODO note(s) across 11 claim(s)" in l for l in lines(r.stdout, "WARN")), r.stdout)
 
     def test_names_missing_latex_packages(self):
         if not shutil.which("kpsewhich"):
             self.skipTest("kpsewhich not installed")
-        tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "A_B_Resume.tex")
+        tex = self.copy(os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"), "A_B_Resume.tex")
         run("init_profile.py", "--resume", tex, home=self.home)
         src = read(tex).replace(
             "\\usepackage{needspace}", "\\usepackage{needspace,nosuchpkg-rt}")
@@ -454,7 +454,7 @@ class TestGate(Base):
                 self.assertFalse(lines(r.stdout, "WARN"), f"{name} base vs itself should be clean:\n{r.stdout}")
 
     def test_no_compile_warns_when_pdf_is_stale(self):
-        tex = self.stage_cached("ATS_Classic_Resume.tex")
+        tex = self.stage_cached("Classic_Resume.tex")
         pdf = tex[:-4] + ".pdf"
         old = os.path.getmtime(tex) - 60
         os.utime(pdf, (old, old))
@@ -463,7 +463,7 @@ class TestGate(Base):
 
     def test_own_label_and_skills_commands(self):
         # a recreated layout's own bold-label and skills commands, instead of the template's forms
-        tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "Casey_Nguyen_Resume.tex")
+        tex = self.copy(os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"), "Casey_Nguyen_Resume.tex")
         src = read(tex).replace("\\newcommand{\\til}", "\\newcommand{\\lbl}[1]{{\\color{gold}\\bfseries #1}}\n"
                                 "\\newcommand{\\skillgroup}[2]{{\\bfseries #1}\\par #2\\par}\n\\newcommand{\\til}")
         src = re.sub(r"\\item \{\\bfseries ([^}]*:)\}", r"\\item \\lbl{\1}", src)
@@ -483,7 +483,7 @@ class TestGate(Base):
         self.assertFalse(lines(r.stdout, "WARN"), r.stdout[-1500:])
 
     def test_uppercase_role_heading_is_found(self):
-        tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"))
+        tex = self.copy(os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"))
         write(tex, read(tex).replace("\\bfseries #1\\par}", "\\bfseries \\MakeUppercase{#1}\\par}", 1))
         r = self.gate(tex, "--base", tex)
         self.assertFalse(lines(r.stdout, "WARN"), r.stdout[-1500:])
@@ -502,14 +502,14 @@ class TestGate(Base):
         self.assertTrue(any("needs a pattern and a reason" in l for l in lines(r.stdout, "WARN")))
 
     def test_sidebar_template_drafts_summary_and_skills(self):
-        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Sidebar_Two_Column_Resume.tex"), home=self.home)
+        run("init_profile.py", "--resume", os.path.join(TEMPLATES, "Sidebar_Resume.tex"), home=self.home)
         bank = self.bank()
         self.assertIn("- **Infrastructure & Cloud:** AWS (EKS, RDS, SQS, S3, Lambda)", bank)
         self.assertIn("Distributed Systems & Event Streaming", self.config()["tagline_parts"])
 
     def test_keywords_extract_beside_a_sidebar_and_fail_when_missing(self):
         # each of these wraps across a main-column line next to sidebar text
-        tex = self.stage_cached("Sidebar_Two_Column_Resume.tex")
+        tex = self.stage_cached("Sidebar_Resume.tex")
         kw = os.path.join(self.tmp, "keywords.txt")
         write(kw, "exactly-once writes\nsub-minute status updates\nhash-partitioned PostgreSQL shards\n# gap: NetSuite\n")
         r = self.gate(tex, "--no-compile", "--base", tex, "--keywords", kw)
@@ -548,8 +548,8 @@ class TestGate(Base):
     def test_summary_opening_senior_is_caught_in_every_layout(self):
         # the summary is read past \vspace, {\raggedright and a \summaryhead heading
         for name, opening in (("nurse_resume.tex", "Critical care registered nurse"),
-                              ("ATS_Classic_Resume.tex", "Operations and program manager"),
-                              ("Engineering_Manager_Resume.tex", "Engineering manager with 12 years")):
+                              ("Classic_Resume.tex", "Operations and program manager"),
+                              ("Leadership_Resume.tex", "Engineering manager with 12 years")):
             with self.subTest(name):
                 base = self.copy(GATED_RESUMES[name])
                 var = self.stage_cached(name, os.path.join(self.tmp, "v_" + name))
@@ -559,7 +559,7 @@ class TestGate(Base):
 
     def test_certification_lists_are_not_shape_checked(self):
         # a Professional Development list of course names is not a set of accomplishment bullets
-        base = self.copy(os.path.join(TEMPLATES, "Engineering_Manager_Resume.tex"), "Jordan_Reyes_Resume.tex")
+        base = self.copy(os.path.join(TEMPLATES, "Leadership_Resume.tex"), "Jordan_Reyes_Resume.tex")
         src = read(base).replace(
             "{\\bfseries Certifications:} Project Management Professional (PMP)",
             "{\\bfseries Professional Development:}\n\\begin{itemize}\n\\item Systems Engineering Fundamentals Course\n"
@@ -574,9 +574,9 @@ class TestGate(Base):
         self.assertTrue(any("opens with 'growing'" in l for l in lines(r.stdout, "WARN")), r.stdout[-1500:])
 
     def test_shape_banlist_and_unescaped_percent_gates(self):
-        base = self.copy(os.path.join(TEMPLATES, "ATS_Classic_Resume.tex"))
+        base = self.copy(os.path.join(TEMPLATES, "Classic_Resume.tex"))
         run("init_profile.py", "--resume", base, home=self.home)
-        var = self.stage_cached("ATS_Classic_Resume.tex", os.path.join(self.tmp, "shape_var.tex"))
+        var = self.stage_cached("Classic_Resume.tex", os.path.join(self.tmp, "shape_var.tex"))
         src = read(base)
         # Inject: unescaped %, em-dash aside, >1 semicolon, >1 participial -ing, first person,
         # banlist hit ("Spearheaded", "synergy"), "orchestrated" WARN, process ending WARN, and a noun opening.
@@ -609,14 +609,14 @@ class TestGate(Base):
         self.assertNotIn("opens with 'solo'", "\n".join(lines(r_allow.stdout, "WARN")))
 
     def test_render_ats_and_nowrap_pdf_failures(self):
-        # 1) Page-count limit failure (Candidate_Name_Resume.tex renders to 2 pages)
-        cand = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "cand_limit.tex"))
+        # 1) Page-count limit failure (Serif_Accent_Resume.tex renders to 2 pages)
+        cand = self.stage_cached("Serif_Accent_Resume.tex", os.path.join(self.tmp, "cand_limit.tex"))
         r_pages = self.gate(cand, "--no-compile", "--base", cand, "--max-pages", "1")
         self.assertEqual(r_pages.returncode, 1)
         self.assertTrue(any("2 page(s) (limit 1)" in l for l in lines(r_pages.stdout, "FAIL")), r_pages.stdout)
 
         # 2) Wrapped tagline (no-wrap FAIL), en-dash date range (ats FAIL), and hidden mailto link (ats FAIL)
-        var = self.copy(os.path.join(TEMPLATES, "ATS_Classic_Resume.tex"), "ats_fail.tex")
+        var = self.copy(os.path.join(TEMPLATES, "Classic_Resume.tex"), "ats_fail.tex")
         src = read(var)
         src = src.replace(
             "Process Redesign \\,$\\vert$\\, Cross-Functional Delivery",
@@ -639,8 +639,8 @@ class TestGate(Base):
         self.assertIn("email hidden.address@example.com is only in a link, not printed text", fails)
 
         # 3) Mid-bullet page-1 split WARN on a 2-page gold template (regression test for PR #13 contpage header)
-        split_tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "split_bullet.tex")
-        filler = (" across fifteen regional fulfillment clusters with deterministic replay verification" * 12)
+        split_tex = self.copy(os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"), "split_bullet.tex")
+        filler = (" across fifteen regional fulfillment clusters with deterministic replay verification" * 20)
         orig = read(split_tex)
         self.assertIn("and interviewed 30+ backend candidates.", orig)
         write(split_tex, orig.replace("and interviewed 30+ backend candidates.",
@@ -651,10 +651,10 @@ class TestGate(Base):
 
     def test_leadership_metrics_must_survive(self):
         # "from 14 to 9 weeks" and "20-month" are metrics: dropping them fails
-        base = self.copy(os.path.join(TEMPLATES, "Engineering_Manager_Resume.tex"))
+        base = self.copy(os.path.join(TEMPLATES, "Leadership_Resume.tex"))
         write(base, read(base).replace("saved 5 weeks per program.",
                                        "cut test time from 14 to 9 weeks on a 20-month program."))
-        var = self.stage_cached("Engineering_Manager_Resume.tex", os.path.join(self.tmp, "v.tex"))
+        var = self.stage_cached("Leadership_Resume.tex", os.path.join(self.tmp, "v.tex"))
         self.write_fresh_pdf(var, read(base).replace("from 14 to 9 weeks on a 20-month program", "on one program"))
         r = self.gate(var, "--no-compile", "--base", base)
         fails = "\n".join(lines(r.stdout, "FAIL"))
@@ -663,19 +663,19 @@ class TestGate(Base):
 
     def test_summary_years_claims_are_metrics(self):
         # an inflated total, or a secondary skill given more years, is caught like any re-rounded figure
-        base = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"))
+        base = self.copy(os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"))
         for old, new, lost in (
             ("8 years of experience", "10 years of experience", "8years"),
             ("including 5 years running Go and Python services on Kubernetes",
              "including 8 years running Kubernetes", "5years"),
         ):
             with self.subTest(new):
-                var = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "v.tex"))
+                var = self.stage_cached("Serif_Accent_Resume.tex", os.path.join(self.tmp, "v.tex"))
                 self.write_fresh_pdf(var, read(base).replace(old, new, 1))
                 r = self.gate(var, "--no-compile", "--base", base)
                 self.assertEqual(r.returncode, 1)
                 self.assertTrue(any("lost:" in l and lost in l for l in lines(r.stdout, "FAIL")), r.stdout[-1000:])
-        var = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "v.tex"))
+        var = self.stage_cached("Serif_Accent_Resume.tex", os.path.join(self.tmp, "v.tex"))
         self.write_fresh_pdf(var, read(base).replace("8 years of experience", "10 years of experience", 1))
         r = self.gate(var, "--no-compile", "--base", base)
         self.assertTrue(any("neither the base nor the evidence bank" in l and "10years" in l
@@ -684,7 +684,7 @@ class TestGate(Base):
     def test_skills_outside_base_and_bank_warn(self):
         # re-ordering, relabeling, trimming a parenthetical and adding an honest qualifier are fine;
         # a skill in neither the base nor the bank is not
-        base = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"))
+        base = self.copy(os.path.join(TEMPLATES, "Serif_Accent_Resume.tex"))
         run("init_profile.py", "--resume", base, home=self.home)
         bank_file = os.path.join(self.home, "evidence-bank.md")
         write(bank_file, read(bank_file) + "\n- **Personal projects:** Rust (a CLI for log parsing)\n")
@@ -692,7 +692,7 @@ class TestGate(Base):
         src = src.replace("Languages & Go, Python, Java, SQL, Bash",
                           "Programming & Python, Go, SQL, Rust (personal projects), Elixir")
         src = src.replace("AWS (EKS, RDS, SQS, S3, Lambda)", "AWS (EKS, S3)")
-        var = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "Casey_resume.tex"))
+        var = self.stage_cached("Serif_Accent_Resume.tex", os.path.join(self.tmp, "Casey_resume.tex"))
         self.write_fresh_pdf(var, src)
         r = self.gate(var, "--no-compile", "--base", base)
         warn = [l for l in lines(r.stdout, "WARN") if "neither the base nor evidence-bank.md" in l]
@@ -725,7 +725,7 @@ class TestGate(Base):
                         r.stdout[-1500:])
 
     def test_pdftitle_must_match_heading(self):
-        tex = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "v_title.tex"))
+        tex = self.stage_cached("Serif_Accent_Resume.tex", os.path.join(self.tmp, "v_title.tex"))
         self.write_fresh_pdf(tex, read(tex).replace("--- Senior Backend", "--- Staff Backend"))
         r = self.gate(tex, "--no-compile")
         self.assertTrue(any("pdftitle" in l for l in lines(r.stdout, "FAIL")))
@@ -779,17 +779,17 @@ class TestGate(Base):
         self.assertNotIn("25%", warns)
 
     def test_dropping_or_swapping_entire_bullet_warns_or_passes_with_drop_tag(self):
-        base = self.copy(os.path.join(TEMPLATES, "ATS_Classic_Resume.tex"))
+        base = self.copy(os.path.join(TEMPLATES, "Classic_Resume.tex"))
         run("init_profile.py", "--resume", base, home=self.home)
         with open(os.path.join(self.home, "evidence-bank.md"), "a", encoding="utf-8") as f:
             f.write("\n## Off-resume evidence (swap-in pool)\n"
                     "- **Claim:** Built a vendor scorecard across 40+ carriers, cutting SLA misses 45%.\n")
         var_dir = os.path.join(self.tmp, "toApply", "Acme")
-        var = self.stage_cached("ATS_Classic_Resume.tex", os.path.join(var_dir, "Taylor_Morgan_resume.tex"))
+        var = self.stage_cached("Classic_Resume.tex", os.path.join(var_dir, "Taylor_Morgan_resume.tex"))
         write(os.path.join(var_dir, "job_description.txt"), "https://example.com/job\n" + ("word " * 160))
         dropped = ("\t\t\\item {\\bfseries Support Operations:} Audited 9,000+ Zendesk tickets to isolate top setup "
                    "blockers, published 25 self-serve runbooks, and lowered onboarding ticket volume 24\\% over two quarters.")
-        swapped = ("% Base: ATS_Classic_Resume.tex | https://example.com/job | 2026-12-09\n"
+        swapped = ("% Base: Classic_Resume.tex | https://example.com/job | 2026-12-09\n"
                    + read(base).replace(dropped,
                                         "\t\t\\item {\\bfseries Vendor Operations:} Built a vendor scorecard across "
                                         "40+ carriers, cutting SLA misses 45\\%."))

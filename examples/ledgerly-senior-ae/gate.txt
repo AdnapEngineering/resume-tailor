@@ -2,20 +2,20 @@ $ python3 ../../resume-tailor/scripts/check_variant.py Sam_Okafor_resume.tex --b
 
 
 --- extracted header (eyeball the centered blocks) ---
-                                               Sam Okafor
-    Denver, CO · Open to remote | 555-016-3391 | sam.okafor@example.com | linkedin.com/in/sam-okafor-example
+                                              Sam Okafor
+   Denver, CO · Open to remote | 555-016-3391 | sam.okafor@example.com | linkedin.com/in/sam-okafor-example
 
 
-                        Senior Account Executive, Finance & Operations SaaS
-        B2B SaaS Sales (Salesforce · MEDDICC) | Selling to Finance Leaders | Pipeline Generation
-Account executive with 7 years of B2B SaaS sales, including 4 years selling workflow software to mid-market finance
-and operations teams. Finished 2025 at 130% of quota. Runs full-cycle deals from first call through security review
-and contract, multi-threading from finance to IT, and generates nearly half of own pipeline through outbound and
-partner referrals.
+                       Senior Account Executive, Finance & Operations SaaS
+         B2B SaaS Sales (Salesforce · MEDDICC) | Selling to Finance Leaders | Pipeline Generation
+Account executive with 7 years of B2B SaaS sales, including 4 years selling workflow software to mid-market
+finance and operations teams. Finished 2025 at 130% of quota. Runs full-cycle deals from first call through
+security review and contract, multi-threading from finance to IT, and generates nearly half of own pipeline
+through outbound and partner referrals.
 
-                                                  Skills & Tools
+                                                 Skills & Tools
 Methodology MEDDICC, Challenger, value selling, account planning
-      Sales Full-cycle selling, discovery, multi-threading, mutual action plans, negotiation, forecasting, renewals and
+Sales       Full-cycle selling, discovery, multi-threading, mutual action plans, negotiation, forecasting, renewals
 
 --- gates ---
 [PASS] render: no unescaped % after a figure

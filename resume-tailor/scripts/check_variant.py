@@ -144,6 +144,8 @@ ASCII_DATES = re.compile(
     r"\b(?:19|20)\d\d\s*[–—]|[–—]\s*(?:\d\d/)?(?:(?:19|20)\d\d\b|Present\b)",
     re.I,
 )
+# a role's date range as printed (06/2019 - 04/2021, 2019 - Present): marks a role header line
+DATE_RANGE = re.compile(r"\b(?:\d\d/)?(?:19|20)\d\d\s*[-–—]\s*(?:(?:\d\d/)?(?:19|20)\d\d\b|Present\b)", re.I)
 PROCESS_END = re.compile(
     r"(?:partner(?:ed|ing) with|collaborat\w+ with|in Scrum sprints)[^;.]{0,70}\.?\s*$",
     re.I,
@@ -694,7 +696,10 @@ def main():
         if hdr >= 0 and body_p2 and ("@" in body_p2[0] or re.search(r"linkedin\.com|\b\d{3}[-.]\d{3,4}\b", body_p2[0], re.I)):
             body_p2 = body_p2[1:]
         first = body_p2[0] if body_p2 else ""
-        if first.startswith("•") or "|" in first or first.isupper() or HEADINGS.match(first):
+        left = re.split(r"\s{3,}", first)[0]  # a right-aligned location or date sits after a wide gap
+        role_header = any(DATE_RANGE.search(l) for l in body_p2[:2])  # employer/title line with dates
+        if (first.startswith("•") or "|" in first or first.isupper() or left.isupper() or role_header
+                or HEADINGS.match(first)):
             record("PASS", "render", "page 1 ends on a whole bullet")
         else:
             record(

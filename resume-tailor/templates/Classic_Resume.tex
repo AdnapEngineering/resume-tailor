@@ -1,5 +1,5 @@
-% ATS_Classic_Resume.tex — Classic Monochrome ATS Base Resume Template
-% Clean, single-column, black-and-white ATS layout with full check_variant.py gate support.
+% Classic_Resume.tex — Classic Monochrome Base Resume Template
+% Clean, single-column, black-and-white layout with full check_variant.py gate support.
 % Copy to ~/Documents/resumes/<First_Last>_Resume.tex and customize with your background.
 
 \documentclass[11pt,letterpaper]{article}
@@ -14,7 +14,10 @@
 \usepackage[T1]{fontenc}
 \usepackage[scaled=0.95]{helvet}  % 11pt x 0.95: about 10.5pt type
 \renewcommand{\familydefault}{\sfdefault}
-\usepackage{microtype}
+\usepackage[expansion=false]{microtype}  % font expansion is for justified text; ragged-right lines don't need it
+\usepackage{ragged2e}  % ragged-right body: even word spacing, no stretched lines
+\hyphenpenalty=10000  % no hyphenated words at line ends (they split keywords in ATS text)
+\setlength{\RaggedRightRightskip}{0pt plus 4em}  % with no hyphens, a short line must stay acceptable
 \pdfgentounicode=1
 \emergencystretch=1.5em
 % Prevent tool and domain keywords from hyphenating across line breaks (which splits them in ATS text extraction)
@@ -40,18 +43,26 @@
 }
 \pagestyle{contpage}
 
-% ---------- Left-aligned section head with crisp full-width bottom rule ----------
+% ---------- Headings: the first \sectionhead is the target-role headline under the name ----------
+% (larger, no rule, so it reads as a headline rather than a section); every later call prints a
+% left-aligned section head with a crisp full-width bottom rule.
+\newif\ifrolehead \roleheadtrue
 \newcommand{\sectionhead}[1]{%
-	\par\needspace{4\baselineskip}\vspace{9pt}%
-	{\fontsize{11.5pt}{14pt}\selectfont\bfseries #1}\par
-	\vspace{2pt}\hrule height 0.5pt\relax
-	\par\vspace{5pt}}
+	\ifrolehead
+		\global\roleheadfalse
+		\par\vspace{2pt}{\fontsize{13.5pt}{16pt}\selectfont\bfseries #1}\par\vspace{2pt}%
+	\else
+		\par\needspace{4\baselineskip}\vspace{9pt}%
+		{\fontsize{11.5pt}{14pt}\selectfont\bfseries #1}\par
+		\vspace{2pt}\hrule height 0.5pt\relax
+		\par\vspace{5pt}%
+	\fi}
 
-% ---------- Role header ----------
+% ---------- Role header: job titles bold, employer regular (the reader scans titles first) ----------
 % \company{NAME}{Location}   \roleline{Title}{extra}{dates}
 % dates take a single ASCII hyphen (08/2023 - 06/2026): `--` renders as an en-dash that ATS imports drop
-\newcommand{\company}[2]{\par\needspace{5\baselineskip}\vspace{6pt}{\textbf{#1}\hfill #2}\par\vspace{1pt}}
-\newcommand{\roleline}[3]{{\textit{#1#2}\hfill #3}\par\vspace{2pt}}
+\newcommand{\company}[2]{\par\needspace{5\baselineskip}\vspace{6pt}{#1\hfill #2}\par\vspace{1pt}}
+\newcommand{\roleline}[3]{{\textbf{#1}#2\hfill #3}\par\vspace{2pt}}
 \newcommand{\scopeline}[1]{{\small\textit{#1}}\par\vspace{1pt}}
 
 % ---------- Tight ATS-safe bullets ----------
@@ -60,6 +71,7 @@
 \newcommand{\til}{\textasciitilde}
 
 \begin{document}
+	\RaggedRight
 	\thispagestyle{firstpage}
 
 	% ---------- Header ----------
@@ -69,6 +81,7 @@
 			\href{mailto:taylor.morgan@example.com}{taylor.morgan@example.com} \,$\vert$\,
 			\href{https://www.linkedin.com/in/taylor-morgan-example/}{linkedin.com/in/taylor-morgan-example}}
 	\end{flushleft}
+	\vspace{-4pt}
 
 	\sectionhead{Operations \& Program Manager}
 	\begingroup
@@ -95,8 +108,8 @@
 	\roleline{Operations Manager,}{ Business Operations}{05/2021 - 04/2023}
 	\begin{itemize}
 		\item {\bfseries Onboarding Redesign:} Rebuilt the implementation handoff between sales, solutions, and support in Salesforce and Asana, cutting median customer onboarding time 32\% across 180+ mid-market accounts.
-		\item {\bfseries Billing Migration:} Led the 6-team cutover from legacy invoicing to NetSuite (VP-led finance modernization), coordinating data validation and parallel runs to ship on schedule with zero invoice errors across 1,200+ active subscriptions.
-		\item {\bfseries Reporting Automation:} Replaced 14 manual Monday spreadsheets with Snowflake SQL views and Looker dashboards, saving 12 hours per week across operations and finance while exposing stalled renewals 30 days earlier.
+		\item {\bfseries Billing Migration:} Led the 6-team cutover from legacy invoicing to NetSuite (VP-led finance modernization), coordinating data validation and parallel runs to ship on time with zero invoice errors across 1,200+ subscriptions.
+		\item {\bfseries Reporting Automation:} Replaced 14 manual Monday spreadsheets with Snowflake SQL views and Looker dashboards, saving 12 hours a week for operations and finance and flagging stalled renewals 30 days earlier.
 		\item {\bfseries Support Operations:} Audited 9,000+ Zendesk tickets to isolate top setup blockers, published 25 self-serve runbooks, and lowered onboarding ticket volume 24\% over two quarters.
 		\item {\bfseries Capacity Planning:} Built a quarterly staffing and utilization model in Excel linked to Salesforce pipeline stages, keeping implementation backlog under 10 business days during 45\% year-over-year account growth.
 	\end{itemize}
@@ -109,6 +122,6 @@
 	\end{itemize}
 
 	\sectionhead{Education}
-	{\bfseries Bachelor of Business Administration, Operations Management} \,$\vert$\, University of Texas at Austin \,$\vert$\, Austin, TX\par
+	{\bfseries Bachelor of Business Administration, Operations Management} \,$\vert$\, University of Texas at Austin\hfill Austin, TX\par
 
 \end{document}
