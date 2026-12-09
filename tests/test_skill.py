@@ -93,7 +93,7 @@ class TestSkillFile(unittest.TestCase):
 
 class TestInitProfile(Base):
     def test_template_resumes_parse_exactly(self):
-        for name, employers in (("ATS_Classic_Resume.tex", 2), ("Candidate_Name_Resume.tex", 2),
+        for name, employers in (("ATS_Classic_Resume.tex", 2), ("Candidate_Name_Resume.tex", 3),
                                 ("Nurse_Example_Resume.tex", 2), ("Sales_Example_Resume.tex", 2)):
             with self.subTest(name):
                 home = os.path.join(self.tmp, name)
@@ -251,7 +251,7 @@ class TestGate(Base):
 
     def test_pdftitle_must_match_heading(self):
         tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "v.tex")
-        src = read(tex).replace("--- Senior Full-Stack", "--- Staff Full-Stack")
+        src = read(tex).replace("--- Senior Backend", "--- Staff Backend")
         write(tex, src)
         r = self.gate(tex)
         self.assertTrue(any("pdftitle" in l for l in lines(r.stdout, "FAIL")))
