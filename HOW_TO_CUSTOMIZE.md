@@ -102,6 +102,29 @@ Keys starting with `_` are ignored, so you can leave notes.
 
 ---
 
+## Changing Your Layout Later
+
+When you start from a bundled template, setup copies it to your base resume (e.g. `~/Documents/resumes/Your_Name_Resume.tex`). From then on that copy is yours. Its preamble holds all of its styling, and nothing reads `templates/` at run time, so you change your look by editing your own file, never the repo.
+
+| To change | Edit |
+|---|---|
+| Fonts, margins, spacing, rules, colors, section names, section order | Your base `.tex` in `output_dir` |
+| Page limit, scope lists, tagline parts, cut sections | `config.json` in your profile folder |
+| Claims, ceilings, overreaches to block | `evidence-bank.md` in your profile folder |
+| A whole new look | Ask your agent to restyle your base `.tex`, or to move your content into another template saved to `output_dir` |
+
+> *"Restyle my base resume with tighter margins and a serif font. Keep every fact and the template's macros."*
+
+Keep in mind:
+- **Keep the macro names.** Restyle `\sectionhead`, `\company` and `\roleline` as much as you like, but keep the names and the three-part tagline under the role heading. Remove them and the one-line tagline and PDF title checks report `NOT CHECKED`.
+- **Leave `templates/` alone.** Editing it creates local changes that can conflict with `git pull`, and your resume doesn't use those files.
+- **Template updates don't reach your copy.** If a later release improves a template, copy the change over yourself or ask your agent to.
+- **Old variants stay as they were.** Each tailored variant is its own copy, so a base change only applies to variants built after it.
+
+After any change, gate the base against itself (below). A FAIL on the base means the edit broke something a check relies on: fix it before tailoring.
+
+---
+
 ## Verify Your Setup
 
 ```bash
