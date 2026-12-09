@@ -1,4 +1,4 @@
-$ python3 ../../resume-tailor/scripts/check_variant.py Sam_Okafor_resume.tex --base ../../templates/Sales_Example_Resume.tex --keywords keywords.txt
+$ python3 ../../resume-tailor/scripts/check_variant.py Sam_Okafor_resume.tex --base ../../resume-tailor/templates/Sales_Example_Resume.tex --keywords keywords.txt
 
 
 --- extracted header (eyeball the centered blocks) ---

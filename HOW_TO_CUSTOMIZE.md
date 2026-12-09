@@ -1,15 +1,15 @@
 # How to Customize `resume-tailor`
 
-You **do not** need to edit any Python scripts or `SKILL.md`. Everything specific to you lives in your **profile folder**, outside the repo:
+You **do not** need to edit any Python scripts or `SKILL.md`. Everything specific to you lives in your **profile folder**, outside the skill folder:
 
 ```text
-~/.config/resume-tailor/        (or set RESUME_TAILOR_HOME)
+~/.config/resume-tailor/        (or $RESUME_TAILOR_HOME, or gitignored .resume-tailor/ with --local)
 ├── config.json                 # paths, page limit, and scope lists
 ├── evidence-bank.md            # verified claims and their ceilings
 └── recent-applications.md      # applications you've sent
 ```
 
-The fastest route is to ask your agent (Claude Code or Codex) to *"set up resume-tailor for me"*: the skill runs the steps below for you and interviews you to fill in the evidence bank. This page is the manual version.
+The fastest route is to ask your agent (Antigravity / `agy`, Claude Code, or Codex) to *"set up resume-tailor for me"*: the skill runs the steps below for you and interviews you to fill in the evidence bank. This page is the manual version.
 
 ---
 
@@ -40,7 +40,7 @@ Tailoring edits and checks a `.tex` file, so the skill needs one LaTeX version o
 - **Not using LaTeX yet?** Ask your agent to convert your resume: recreating your current look, keeping that look in one column, or using a bundled template, which gets every check. If your resume has two columns or a sidebar, consider the one-column option: many ATS imports read across both columns line by line, mixing sidebar text into your experience. The agent lists every change it made from your original for you to approve. For example:
   > *"Convert my resume at ~/Downloads/resume.pdf to LaTeX at `~/Documents/resumes/Your_Name_Resume.tex`, keeping my current look."*
 
-  `templates/` ships four ATS-verified layouts that get every mechanical check:
+  `resume-tailor/templates/` ships four ATS-verified layouts that get every mechanical check:
   - **Classic monochrome ATS** (`ATS_Classic_Resume.tex`): plain black-and-white sans-serif layout with left-aligned headings and full-width rules.
   - **People leadership** (`Engineering_Manager_Resume.tex`): for manager, director and other people-leadership roles, where the reader hires on leadership scope more than tools. Sections run Executive Summary, Leadership Value Proposition, Experience, Education, then Technical Skills last, and each role opens with a scope line (team size, product lines, budget). Filled in for a surgical-robotics engineering manager. For an individual-contributor role, use another layout or move skills up under the summary.
   - **Accented serif** (`Candidate_Name_Resume.tex`, `Nurse_Example_Resume.tex`, `Sales_Example_Resume.tex`): serif layout with a top accent bar and centered ruled headings, filled in for three sample careers.
@@ -128,7 +128,7 @@ Keys starting with `_` are ignored, so you can leave notes.
 
 ## Changing Your Layout Later
 
-When you start from a bundled template, setup copies it to your base resume (e.g. `~/Documents/resumes/Your_Name_Resume.tex`). From then on that copy is yours. Its preamble holds all of its styling, and nothing reads `templates/` at run time, so you change your look by editing your own file, never the repo.
+When you start from a bundled template, setup copies it to your base resume (e.g. `~/Documents/resumes/Your_Name_Resume.tex`). From then on that copy is yours. Its preamble holds all of its styling, and nothing reads `resume-tailor/templates/` at run time, so you change your look by editing your own file, never the repo.
 
 | To change | Edit |
 |---|---|
@@ -141,7 +141,7 @@ When you start from a bundled template, setup copies it to your base resume (e.g
 
 Keep in mind:
 - **Keep the macro names.** Restyle `\sectionhead`, `\company` and `\roleline` as much as you like, but keep the names and the three-part tagline under the role heading. Remove them and the one-line tagline and PDF title checks report `NOT CHECKED`.
-- **Leave `templates/` alone.** Editing it creates local changes that can conflict with `git pull`, and your resume doesn't use those files.
+- **Leave `resume-tailor/templates/` alone.** Editing it creates local changes that can conflict with `git pull`, and your resume doesn't use those files.
 - **Template updates don't reach your copy.** If a later release improves a template, copy the change over yourself or ask your agent to.
 - **Old variants stay as they were.** Each tailored variant is its own copy, so a base change only applies to variants built after it.
 

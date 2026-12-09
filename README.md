@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/AdnapEngineering/resume-tailor/actions/workflows/test.yml/badge.svg)](https://github.com/AdnapEngineering/resume-tailor/actions/workflows/test.yml)
 
-An agent skill for Claude Code and OpenAI Codex that produces an ATS-parseable, company-specific LaTeX resume variant from a job posting—re-pointing the title block, tagline, and summary, re-ordering and selectively re-framing bullets, compiling to PDF, and verifying the result through a deterministic mechanical gate (`check_variant.py`).
+An agent skill for Antigravity (`agy`), Claude Code, and OpenAI Codex that produces an ATS-parseable, company-specific LaTeX resume variant from a job posting—re-pointing the title block, tagline, and summary, re-ordering and selectively re-framing bullets, compiling to PDF, and verifying the result through a deterministic mechanical gate (`check_variant.py`).
 
 It works for any career: software, nursing, sales, finance, marketing, operations, design, teaching, research. Nothing in the skill assumes a field; your own resume and answers set every rule.
 
@@ -12,7 +12,7 @@ It works for any career: software, nursing, sales, finance, marketing, operation
 
 **Bring the resume you have.** Setup reads Word, PDF, Markdown, plain text, or any LaTeX layout. Tailored versions are built in LaTeX: keep your own LaTeX layout, have your agent recreate your current look in LaTeX, or use the bundled template (which gets every mechanical check).
 
-**Works with Claude Code and Codex.** It uses the shared `SKILL.md` skill format, and all the checking is plain Python scripts with no tie to either agent. It's developed and tested in Claude Code. Codex reads the same format; if you run it there and something behaves differently, please open an issue.
+**Works with Antigravity (`agy`), Claude Code, and Codex.** It uses the shared `SKILL.md` skill format, ships with workspace discovery (`.agents/` and `.claude/`) so it loads automatically when you open this repo, and all the checking is plain Python scripts with no tie to any one agent. If you run it in any of the three and something behaves differently, please open an issue.
 
 ## Why This Skill Exists
 
@@ -33,16 +33,16 @@ Most AI resume tailoring fails in four predictable ways:
 
 ## Your data stays out of the repo
 
-Everything personal lives in a **profile folder** outside this repository:
+Everything personal lives in a **profile folder** outside the skill folder:
 
 ```text
-~/.config/resume-tailor/        (or set RESUME_TAILOR_HOME)
+~/.config/resume-tailor/        (or $RESUME_TAILOR_HOME, or gitignored .resume-tailor/ with --local)
 ├── config.json                 # your paths, page limit, and scope lists
 ├── evidence-bank.md            # your verified claims and their ceilings
 └── recent-applications.md      # the applications you've sent
 ```
 
-So you can fork the repo, `git pull` updates, or open pull requests without ever committing your career history. Your resumes stay in `~/Documents/resumes/` (or wherever `output_dir` points).
+So you can fork the repo, `git pull` updates, or open pull requests without ever committing your career history. Your resumes stay in `~/Documents/resumes/` (or `.resume-tailor/resumes/` in workspace-sandboxed `--local` mode, or wherever `output_dir` points).
 
 ---
 
@@ -60,7 +60,7 @@ Your profile folder is outside the repo, so an update never touches your evidenc
 
 - **The job posting** you give it is fetched from its URL (or you paste the text).
 - **The application form** is read from the job board's public API (Greenhouse, Lever, Ashby) by `check_application.py`. Nothing is submitted, and no personal data is sent.
-- **Your resume, evidence bank and config** stay in local files. What your agent itself sends to its model provider (Anthropic for Claude Code, OpenAI for Codex) follows that agent's own terms, as with any file it reads.
+- **Your resume, evidence bank and config** stay in local files. What your agent itself sends to its model provider (Google for Antigravity, Anthropic for Claude Code, OpenAI for Codex) follows that agent's own terms, as with any file it reads.
 
 The skill also refuses to invent: every line on a tailored resume has to trace to your evidence bank, and requirements you don't meet are reported as gaps, never written in.
 
@@ -73,18 +73,20 @@ resume-tailor/
 ├── README.md                          # Overview, prerequisites, and quickstart
 ├── HOW_TO_CUSTOMIZE.md                # Setting up your profile, with examples per career
 ├── LICENSE                            # MIT License
-├── templates/                         # Optional ATS-verified LaTeX layouts (all get every gate)
-│   ├── ATS_Classic_Resume.tex         #   classic monochrome ATS layout (operations/program manager)
-│   ├── Engineering_Manager_Resume.tex #   people-leadership layout (engineering manager)
-│   ├── Candidate_Name_Resume.tex      #   accented serif layout (software engineer)
-│   ├── Nurse_Example_Resume.tex       #   accented serif layout (critical-care nurse)
-│   ├── Sales_Example_Resume.tex       #   accented serif layout (account executive)
-│   └── Sidebar_Two_Column_Resume.tex  #   header band + sidebar two-column layout (software engineer)
+├── .agents/                           # Workspace skill discovery for Antigravity (agy) and Codex
+├── .claude/                           # Workspace skill discovery for Claude Code
 ├── examples/                          # A full worked run: posting, proposal, tailored PDF, gate output
 ├── tests/                             # End-to-end tests (python3 -m unittest discover -s tests)
-└── resume-tailor/                     # The skill folder (symlink into your agent's skills folder)
+└── resume-tailor/                     # Self-contained skill folder (also works linked globally)
     ├── SKILL.md                       # Main skill workflow, first-run setup, and non-negotiable rules
     ├── config.example.json            # Reference copy of the config keys (your real one is in the profile)
+    ├── templates/                     # Optional ATS-verified LaTeX layouts (all get every gate)
+    │   ├── ATS_Classic_Resume.tex         #   classic monochrome ATS layout (operations/program manager)
+    │   ├── Engineering_Manager_Resume.tex #   people-leadership layout (engineering manager)
+    │   ├── Candidate_Name_Resume.tex      #   accented serif layout (software engineer)
+    │   ├── Nurse_Example_Resume.tex       #   accented serif layout (critical-care nurse)
+    │   ├── Sales_Example_Resume.tex       #   accented serif layout (account executive)
+    │   └── Sidebar_Two_Column_Resume.tex  #   header band + sidebar two-column layout (software engineer)
     ├── references/
     │   ├── bullet-craft.md            # Register, sentence shape, verb ceiling, banlist, ATS rules, 4 gates
     │   ├── evidence-bank.example.md   # A filled-in example evidence bank
@@ -132,32 +134,37 @@ resume-tailor/
 
 ## Quickstart
 
-1. **Clone the repo and link the skill into your agent's skills folder:**
+1. **Clone the repo (and optionally link the skill globally):**
    ```bash
    git clone https://github.com/AdnapEngineering/resume-tailor.git
    cd resume-tailor
    ```
 
-   | Agent | Skills folder |
+   **Run right inside this checkout (zero config):** Opening `agy`, `claude`, or `codex` in the `resume-tailor` folder discovers the skill automatically via `.agents/` and `.claude/`. *(If your agent runs shell commands inside a workspace-only sandbox where `~/.config` is read-only, `init_profile.py` automatically stores your profile and resumes inside gitignored `.resume-tailor/`, or pass `--local` explicitly.)*
+
+   **Or link it globally to use from any folder:**
+
+   | Agent | Global skills folder |
    |---|---|
-   | Claude Code | `~/.claude/skills` |
-   | OpenAI Codex | `~/.agents/skills` (some Codex versions read `~/.codex/skills`; see the [Codex skills docs](https://developers.openai.com/codex/skills)) |
+   | Antigravity (`agy`) | `~/.gemini/config/skills` |
+   | Claude Code (`claude`) | `~/.claude/skills` |
+   | OpenAI Codex (`codex`) | `~/.agents/skills` (some Codex versions read `~/.codex/skills`; see the [Codex skills docs](https://developers.openai.com/codex/skills)) |
 
    Linux / macOS / WSL, with `SKILLS` set to the folder above:
    ```bash
-   SKILLS=~/.claude/skills        # or ~/.agents/skills for Codex
+   SKILLS=~/.gemini/config/skills # or ~/.claude/skills, or ~/.agents/skills
    mkdir -p "$SKILLS"
    ln -s "$(pwd)/resume-tailor" "$SKILLS/resume-tailor"
    ```
    Windows (PowerShell):
    ```powershell
-   $Skills = "$HOME\.claude\skills"   # or "$HOME\.agents\skills" for Codex
+   $Skills = "$HOME\.gemini\config\skills"   # or "$HOME\.claude\skills", or "$HOME\.agents\skills"
    New-Item -ItemType Directory -Force $Skills | Out-Null
    New-Item -ItemType Junction -Path "$Skills\resume-tailor" -Target "$PWD\resume-tailor"
    ```
-   Restart the agent if the skill doesn't show up.
+   Restart the agent if a newly linked global skill doesn't show up.
 
-2. **Let your agent set you up.** Open Claude Code or Codex and say:
+2. **Let your agent set you up.** Open Antigravity (`agy`), Claude Code, or Codex and say:
    > *"Set up resume-tailor for me. My current resume is at ~/Downloads/resume.pdf."*
 
    The skill's first-run flow checks your tools, drafts your profile from your resume in whatever format it's in, gets you a LaTeX version (keeping your own layout if you already use LaTeX), and then **interviews you one employer at a time** to record what was yours versus your team's, how each number was measured, and what it must never claim. You can stop partway and pick up later.

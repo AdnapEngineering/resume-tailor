@@ -12,7 +12,7 @@ A full run of the skill on a fictional posting, so you can see what it produces 
 | [`ledgerly-senior-ae/Sam_Okafor_resume.tex`](ledgerly-senior-ae/Sam_Okafor_resume.tex) / [`.pdf`](ledgerly-senior-ae/Sam_Okafor_resume.pdf) | The tailored resume |
 | [`ledgerly-senior-ae/gate.txt`](ledgerly-senior-ae/gate.txt) | `check_variant.py` output for it (step 8) |
 
-The base is [`templates/Sales_Example_Resume.tex`](../templates/Sales_Example_Resume.tex).
+The base is [`resume-tailor/templates/Sales_Example_Resume.tex`](../resume-tailor/templates/Sales_Example_Resume.tex).
 
 **What to notice**
 - **Mostly re-ordering, little rewriting.** The title takes the posting's team name, the tagline swaps in a finance part, finance moves ahead of operations in the summary, the Pipeline bullet moves up, and MEDDICC's row goes first. Every number is unchanged.
@@ -26,5 +26,5 @@ Regenerate the gate output from the repo root:
 ```bash
 cd examples/ledgerly-senior-ae
 python3 ../../resume-tailor/scripts/check_variant.py Sam_Okafor_resume.tex \
-  --base ../../templates/Sales_Example_Resume.tex --keywords keywords.txt
+  --base ../../resume-tailor/templates/Sales_Example_Resume.tex --keywords keywords.txt
 ```
