@@ -118,12 +118,12 @@ It reports missing tools, a missing config or base resume, and how many evidence
 
 Four optional LaTeX layouts ship in [`resume-tailor/templates/`](resume-tailor/templates/). Each passes every `check_variant.py` gate. Use one as your base, or keep your own layout. Page 1 of each, filled with fictional sample content:
 
-| [`ATS_Classic_Resume.tex`](resume-tailor/templates/ATS_Classic_Resume.tex) | [`Engineering_Manager_Resume.tex`](resume-tailor/templates/Engineering_Manager_Resume.tex) |
+| [`Classic_Resume.tex`](resume-tailor/templates/Classic_Resume.tex) | [`Leadership_Resume.tex`](resume-tailor/templates/Leadership_Resume.tex) |
 |---|---|
-| ![ATS Classic template: single-column monochrome layout](docs/templates/ATS_Classic_Resume.png) | ![Engineering Manager template: blue section headings with a leadership value-proposition section](docs/templates/Engineering_Manager_Resume.png) |
-| Classic monochrome ATS layout (operations / program manager) | People-leadership layout (engineering manager) |
-| [`Candidate_Name_Resume.tex`](resume-tailor/templates/Candidate_Name_Resume.tex) | [`Sidebar_Two_Column_Resume.tex`](resume-tailor/templates/Sidebar_Two_Column_Resume.tex) |
-| ![Candidate Name template: centered serif layout with a gold top bar](docs/templates/Candidate_Name_Resume.png) | ![Sidebar Two Column template: navy header band with a shaded skills sidebar](docs/templates/Sidebar_Two_Column_Resume.png) |
+| ![Classic template: single-column monochrome layout](docs/templates/Classic_Resume.png) | ![Leadership template: blue section headings with a leadership value-proposition section](docs/templates/Leadership_Resume.png) |
+| Classic monochrome layout (operations / program manager) | People-leadership layout (engineering manager) |
+| [`Serif_Accent_Resume.tex`](resume-tailor/templates/Serif_Accent_Resume.tex) | [`Sidebar_Resume.tex`](resume-tailor/templates/Sidebar_Resume.tex) |
+| ![Serif Accent template: centered serif layout with a gold top bar](docs/templates/Serif_Accent_Resume.png) | ![Sidebar template: navy header band with a shaded skills and education sidebar](docs/templates/Sidebar_Resume.png) |
 | Accented serif layout (software engineer) | Header band + sidebar two-column layout (software engineer) |
 
 ---
@@ -198,10 +198,10 @@ resume-tailor/
     ├── SKILL.md                       # Main skill workflow, first-run setup, and non-negotiable rules
     ├── config.example.json            # Reference copy of the config keys (your real one is in the profile)
     ├── templates/                     # Optional ATS-verified LaTeX layouts (all get every gate)
-    │   ├── ATS_Classic_Resume.tex         #   classic monochrome ATS layout (operations/program manager)
-    │   ├── Engineering_Manager_Resume.tex #   people-leadership layout (engineering manager)
-    │   ├── Candidate_Name_Resume.tex      #   accented serif layout (software engineer)
-    │   └── Sidebar_Two_Column_Resume.tex  #   header band + sidebar two-column layout (software engineer)
+    │   ├── Classic_Resume.tex         #   classic monochrome layout (operations/program manager)
+    │   ├── Leadership_Resume.tex      #   people-leadership layout (engineering manager)
+    │   ├── Serif_Accent_Resume.tex    #   accented serif layout (software engineer)
+    │   └── Sidebar_Resume.tex         #   header band + sidebar two-column layout (software engineer)
     ├── references/
     │   ├── bullet-craft.md            # Register, sentence shape, verb ceiling, banlist, ATS rules, 4 gates
     │   ├── evidence-bank.example.md   # A filled-in example evidence bank

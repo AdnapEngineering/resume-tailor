@@ -15,17 +15,19 @@
 \usepackage{graphicx}
 \usepackage{tabularx}
 \usepackage{calc}
-\usepackage[colorlinks=true,urlcolor=linkblue,linkcolor=linkblue]{hyperref}
+\usepackage[hidelinks]{hyperref}  % links print in black: gold is the only accent
 \usepackage[T1]{fontenc}
 \usepackage{charter}
-\usepackage{microtype}
+\usepackage[expansion=false]{microtype}  % font expansion is for justified text; ragged-right lines don't need it
+\usepackage{ragged2e}  % ragged-right body: even word spacing, no stretched lines
+\hyphenpenalty=10000  % no hyphenated words at line ends (they split keywords in ATS text)
+\setlength{\RaggedRightRightskip}{0pt plus 4em}  % with no hyphens, a short line must stay acceptable
 \pdfgentounicode=1
 \emergencystretch=1.5em
 % Prevent tech keywords from hyphenating across line breaks (which splits them in ATS text extraction)
 \hyphenation{Salesforce MEDDICC Outreach Gong Clari DocuSign multi-threading}
 
 \definecolor{gold}{HTML}{B7950B}
-\definecolor{linkblue}{HTML}{0563C1}
 \definecolor{rulegold}{HTML}{B7950B}
 
 \linespread{1.05}
@@ -51,9 +53,9 @@
 	\fancyhead[C]{\goldbars}}
 \fancypagestyle{contpage}{%
 	\fancyhf{}\renewcommand{\headrulewidth}{0pt}%
-	\fancyhead[C]{\goldbars\vspace*{0.4in}\parbox{\textwidth}{%
-			{\fontsize{16pt}{19pt}\selectfont Sam Okafor\hfill\small Page \thepage\par}\vspace{3pt}
-			{\noindent\small 555-016-3391 \,$\vert$\, \href{mailto:sam.okafor@example.com}{sam.okafor@example.com} \,$\vert$\, \href{https://www.linkedin.com/in/sam-okafor-example/}{linkedin.com/in/sam-okafor-example}\par}}}%
+	\fancyhead[C]{\goldbars\parbox{\textwidth}{%
+			{\fontsize{14pt}{17pt}\selectfont Sam Okafor}\hfill
+			{\small \href{mailto:sam.okafor@example.com}{sam.okafor@example.com} \,$\vert$\, 555-016-3391 \,$\vert$\, Page \thepage}}}%
 }
 \pagestyle{contpage}
 
@@ -66,7 +68,7 @@
 		\global\roleheadfalse
 		\par\vspace{8pt}{\centering\fontsize{13pt}{15pt}\selectfont\bfseries #1\par}\vspace{1pt}%
 	\else
-		\par\vspace{12pt}%
+		\par\vspace{10pt}%
 		\noindent\makebox[\textwidth]{%
 			\color{rulegold}\rule[0.55ex]{0.16\textwidth}{0.7pt}\hfill
 			{\color{black}\fontsize{13pt}{15pt}\selectfont\bfseries #1}\hfill
@@ -74,10 +76,10 @@
 		\par\vspace{6pt}%
 	\fi}
 
-% ---------- Role header ----------
+% ---------- Role header: job titles bold, employer regular (the reader scans titles first) ----------
 % \company{NAME}{Location}   \roleline{Title}{extra}{dates}
 % dates take a single ASCII hyphen (08/2023 - 06/2026): `--` renders as an en-dash that ATS imports drop
-\newcommand{\company}[2]{\par\needspace{6\baselineskip}\vspace{8pt}{\MakeUppercase{#1} \,$\vert$\, #2}\par\vspace{2pt}}
+\newcommand{\company}[2]{\par\needspace{6\baselineskip}\vspace{7pt}{\MakeUppercase{#1}\hfill #2}\par\vspace{2pt}}
 \newcommand{\roleline}[3]{{\textbf{#1}#2 \hfill #3}\par\vspace{2pt}}
 \newcommand{\scopeline}[1]{{\itshape #1}\par\vspace{1pt}}
 
@@ -87,6 +89,7 @@
 \newcommand{\til}{\textasciitilde}
 
 \begin{document}
+	\RaggedRight
 	\thispagestyle{firstpage}
 	\vspace*{\dimexpr -0.9in - 1pt\relax}
 
@@ -105,8 +108,8 @@
 
 	\sectionhead{Skills \& Tools}
 	\begingroup\fontsize{10.5pt}{12pt}\selectfont
-	\renewcommand{\arraystretch}{1.15}
-	\noindent\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedleft\arraybackslash}p{\widthof{\bfseries Methodology}}@{\hspace{8pt}}>{\raggedright\arraybackslash}X@{}}
+	\renewcommand{\arraystretch}{1.1}
+	\noindent\begin{tabularx}{\textwidth}{@{}>{\bfseries\raggedright\arraybackslash}p{\widthof{\bfseries Methodology}}@{\hspace{10pt}}>{\raggedright\arraybackslash}X@{}}
 		Methodology & MEDDICC, Challenger, value selling, account planning\\
 		Sales & Full-cycle selling, discovery, multi-threading, mutual action plans, negotiation, forecasting, renewals and expansion\\
 		Tools & Salesforce, Gong, Outreach, LinkedIn Sales Navigator, Clari, DocuSign\\
@@ -134,8 +137,6 @@
 	\end{itemize}
 
 	\sectionhead{Education}
-	\begingroup\centering
-	{\bfseries Bachelor of Arts, Communication} \,$\vert$\, Colorado State University \,$\vert$\, Fort Collins, CO\par
-	\endgroup
+	{\bfseries Bachelor of Arts, Communication} \,$\vert$\, Colorado State University\hfill Fort Collins, CO\par
 
 \end{document}

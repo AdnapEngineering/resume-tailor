@@ -695,9 +695,9 @@ def main():
     step = 1
     if not is_tex:
         print(f"  {step}. Tailoring edits and checks a LaTeX file. Ask your agent to convert this resume to LaTeX")
-        print("     (keeping your own look, or using resume-tailor/templates/ATS_Classic_Resume.tex for a plain")
-        print("     black-and-white ATS layout, resume-tailor/templates/Candidate_Name_Resume.tex for the accented")
-        print("     layout or resume-tailor/templates/Sidebar_Two_Column_Resume.tex for a sidebar layout), then run")
+        print("     (keeping your own look, or using resume-tailor/templates/Classic_Resume.tex for a plain")
+        print("     black-and-white layout, resume-tailor/templates/Serif_Accent_Resume.tex for the accented")
+        print("     layout or resume-tailor/templates/Sidebar_Resume.tex for a sidebar layout), then run")
         print("     init_profile.py --resume <that .tex>: it fills in base_resume")
         print("     and drafts your evidence bank, or keeps the one already drafted.")
         step += 1

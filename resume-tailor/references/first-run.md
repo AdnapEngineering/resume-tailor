@@ -54,17 +54,17 @@ user approving work they never saw. The checkpoints:
      - (C) **Start from a bundled layout** in [`templates/`](../templates/)
        inside this skill folder: every bundled
        layout gets every mechanical check. Let the user pick a style:
-       - **Classic monochrome ATS** (`ATS_Classic_Resume.tex`): plain
+       - **Classic monochrome** (`Classic_Resume.tex`): plain
          black-and-white sans-serif layout with left-aligned headings and
          full-width rules.
-       - **People leadership** (`Engineering_Manager_Resume.tex`): for
+       - **People leadership** (`Leadership_Resume.tex`): for
          manager and director roles. Summary and leadership value
          proposition first, a scope line per role, skills last.
-       - **Accented serif** (`Candidate_Name_Resume.tex`): serif layout
+       - **Accented serif** (`Serif_Accent_Resume.tex`): serif layout
          with a top accent bar and centered ruled headings.
-       - **Sidebar two-column** (`Sidebar_Two_Column_Resume.tex`): colored
-         header band, shaded left sidebar for the summary and skills,
-         experience in the main column.
+       - **Sidebar two-column** (`Sidebar_Resume.tex`): colored
+         header band, shaded left sidebar for skills and education,
+         summary and experience in the main column.
        Keep the chosen template's macros and replace all its content,
        section names included.
      Whatever you build, keep the forms in "What the checks read" below,

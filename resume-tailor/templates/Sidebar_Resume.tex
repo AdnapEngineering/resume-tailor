@@ -1,12 +1,12 @@
-% Sidebar_Two_Column_Resume.tex — Two-Column Sidebar Base Resume Template
-% Header band, shaded left sidebar (Profile, Skills), experience and education in the main column.
+% Sidebar_Resume.tex — Two-Column Sidebar Base Resume Template
+% Header band, shaded left sidebar (Skills, Education), profile and experience in the main column.
 % Gets every check_variant.py gate. Copy to ~/Documents/resumes/<First_Last>_Resume.tex and customize.
 %
 % What the gate and init_profile.py read (restyle freely, keep these forms):
 %   \sectionhead{Role}             the target-role line in the header band; the only \sectionhead
 %   {\normalsize\bfseries A \,$\vert$\, B \,$\vert$\, C}\par
 %                                  the three-part tagline, on the line right after \sectionhead
-%   \sidesection{Profile}          the summary: the text up to the next \sidesection
+%   \mainsection{Profile}          the summary: the text up to the next section head
 %   \company{Name}{Location}       \roleline{Title}{extra}{dates}
 %   \item {\bfseries Label:} ...   bullets, with an optional bold label
 %   \skillrow{Category}{items}     one skills group, stacked in the sidebar (a tabularx
@@ -14,8 +14,8 @@
 %   pdftitle                       ends with the same role as \sectionhead
 % Columns break across pages on their own (paracol): no manual page-break marker to move.
 % Sidebar text sits beside the main column in the PDF's text layer, and some ATS imports
-% read the two side by side. Experience stays in the main column, whole; the sidebar holds
-% only self-contained blocks (summary, skills).
+% read the two side by side. The summary and experience stay in the main column, whole; the
+% sidebar holds only short, self-contained lists (skills, education).
 
 \documentclass[10pt,letterpaper]{article}
 
@@ -30,7 +30,10 @@
 \usepackage[T1]{fontenc}
 \usepackage[scaled=0.95]{helvet}
 \renewcommand{\familydefault}{\sfdefault}
-\usepackage{microtype}
+\usepackage[expansion=false]{microtype}  % font expansion is for justified text; ragged-right lines don't need it
+\usepackage{ragged2e}  % ragged-right body: even word spacing, no stretched lines
+\hyphenpenalty=10000  % no hyphenated words at line ends (they split keywords in ATS text)
+\setlength{\RaggedRightRightskip}{0pt plus 4em}  % with no hyphens, a short line must stay acceptable
 \pdfgentounicode=1
 \emergencystretch=1.5em
 % Prevent tech keywords from hyphenating across line breaks (which splits them in ATS text extraction)
@@ -38,7 +41,7 @@
 
 \definecolor{band}{HTML}{1F3A5F}
 \definecolor{accent}{HTML}{2F6FA8}
-\definecolor{bandtext}{HTML}{C9DBEE}
+\definecolor{bandtext}{HTML}{E4EDF7}
 \definecolor{side}{HTML}{EEF2F6}
 \definecolor{ink}{HTML}{1A1A1A}
 
@@ -52,12 +55,12 @@
 }
 
 % ---------- Columns: sidebar on the left ----------
-\columnratio{0.29}
-\setlength{\columnsep}{22pt}
+\columnratio{0.25}
+\setlength{\columnsep}{20pt}
 \newlength{\sidestrip}  % shaded strip: left margin + sidebar column + half the gutter
-\AtBeginDocument{\setlength{\sidestrip}{\dimexpr 0.45in + 0.29\dimexpr\textwidth-\columnsep\relax + 0.5\columnsep\relax}}
+\AtBeginDocument{\setlength{\sidestrip}{\dimexpr 0.45in + 0.25\dimexpr\textwidth-\columnsep\relax + 0.5\columnsep\relax}}
 \AddToShipoutPictureBG{\AtPageLowerLeft{\color{side}\rule{\sidestrip}{\paperheight}}}
-\newlength{\bandheight}\setlength{\bandheight}{1.5in}
+\newlength{\bandheight}\setlength{\bandheight}{1.42in}
 \makeatletter
 \newcommand{\headerband}{\AddToShipoutPictureBG*{\AtPageUpperLeft{%
 	\put(0,-\strip@pt\bandheight){\color{band}\rule{\paperwidth}{\bandheight}}%
@@ -76,21 +79,22 @@
 \newcommand{\sectionhead}[1]{{\fontsize{13pt}{16pt}\selectfont\bfseries\color{white}#1}\par\vspace{3pt}}
 
 % ---------- Column section heads ----------
+% sidebar heads: capitals a step above the skill category names, so the two levels read apart
 \newcommand{\sidesection}[1]{%
-	\par\vspace{10pt}{\small\bfseries\color{accent}#1}\par
-	\vspace{2pt}{\color{accent}\hrule height 0.5pt}\vspace{5pt}}
+	\par\vspace{12pt}{\fontsize{10.5pt}{13pt}\selectfont\bfseries\color{band}\MakeUppercase{#1}}\par
+	\vspace{2pt}{\color{accent}\hrule height 0.6pt}\vspace{6pt}}
 \newcommand{\mainsection}[1]{%
-	\par\needspace{4\baselineskip}\vspace{10pt}{\fontsize{11.5pt}{14pt}\selectfont\bfseries\color{band}#1}\par
+	\par\needspace{4\baselineskip}\vspace{9pt}{\fontsize{11.5pt}{14pt}\selectfont\bfseries\color{band}#1}\par
 	\vspace{2pt}{\color{accent}\hrule height 0.5pt}\vspace{5pt}}
 
-% ---------- Role header ----------
+% ---------- Role header: job titles bold, employer regular (the reader scans titles first) ----------
 % \company{NAME}{Location}   \roleline{Title}{extra}{dates}
 % dates take a single ASCII hyphen (08/2023 - 06/2026): `--` renders as an en-dash that ATS imports drop
-\newcommand{\company}[2]{\par\needspace{5\baselineskip}\vspace{7pt}{\bfseries\color{band}#1\hfill\mdseries\color{ink}\small #2}\par\vspace{1pt}}
-\newcommand{\roleline}[3]{{\itshape #1#2\hfill\upshape\small #3}\par\vspace{2pt}}
+\newcommand{\company}[2]{\par\needspace{5\baselineskip}\vspace{7pt}{\color{band}#1\hfill\color{ink}\small #2}\par\vspace{1pt}}
+\newcommand{\roleline}[3]{{\bfseries #1#2}\hfill{\small #3}\par\vspace{2pt}}
 
 % ---------- Tight bullets ----------
-\setlist[itemize]{leftmargin=1.05em, itemsep=3pt, parsep=0pt, topsep=3pt, label={\color{accent}\textbullet}}
+\setlist[itemize]{leftmargin=1.05em, itemsep=2pt, parsep=0pt, topsep=3pt, label={\color{accent}\textbullet}}
 
 % ---------- Skills (sidebar): \skillrow{Category}{items} ----------
 \newcommand{\skillrow}[2]{{\small\bfseries #1\par}\vspace{1pt}{\small\raggedright #2\par}\vspace{5pt}}
@@ -98,27 +102,25 @@
 \newcommand{\til}{\textasciitilde}
 
 \begin{document}
+	\RaggedRight
 	\thispagestyle{firstpage}
 	\headerband
 	\vspace*{-0.45in}
 
 	% ---------- Header (inside the band) ----------
-	{\fontsize{24pt}{28pt}\selectfont\bfseries\color{white}Casey Nguyen}\par\vspace{5pt}
+	{\fontsize{24pt}{28pt}\selectfont\bfseries\color{white}Casey Nguyen}\hfill{\small\color{white}Chicago, IL \,$\cdot$\, Open to remote}\par\vspace{3pt}
 	\sectionhead{Senior Backend Software Engineer}
 	{\normalsize\color{bandtext}\bfseries Backend (Go \,$\cdot$\, Python \,$\cdot$\, PostgreSQL) \,$\vert$\, Distributed Systems \& Event Streaming \,$\vert$\, Reliability \& Scale}\par
-	\vspace{6pt}
-	{\small\color{white} Chicago, IL \,$\cdot$\, Open to remote \,$\vert$\, 555-012-6608 \,$\vert$\,
+	\vspace{5pt}
+	{\small\color{white} 555-012-6608 \,$\vert$\,
 		\href{mailto:casey.nguyen@example.com}{casey.nguyen@example.com} \,$\vert$\,
 		\href{https://www.linkedin.com/in/casey-nguyen-example/}{linkedin.com/in/casey-nguyen-example} \,$\vert$\,
-		\href{https://github.com/casey-nguyen-example}{GitHub}}\par
-	\vspace{24pt}
+		\href{https://github.com/casey-nguyen-example}{github.com/casey-nguyen-example}}\par
+	\vspace{16pt}
 
 	\begin{paracol}{2}
 	% ===================== Sidebar =====================
-	\sidesection{Profile}
-	{\raggedright Backend software engineer with 8 years of experience building APIs, data pipelines, and event-driven services across logistics, healthcare, and banking, including 5 years running Go and Python services on Kubernetes. Currently owns the event-streaming platform behind real-time shipment tracking at 40M+ events per day. Works end to end on a service, from data modeling and migrations through on-call, in regulated domains as well as high-volume ones.\par}
-
-	\sidesection{Technical Proficiencies}
+	\sidesection{Technical Skills}
 	\skillrow{Languages}{Go, Python, Java, SQL, Bash}
 	\skillrow{APIs \& Services}{REST, gRPC \& Protocol Buffers, OpenAPI, microservices, idempotency \& retries, rate limiting, OAuth 2.0, FastAPI, Spring Boot}
 	\skillrow{Data \& Streaming}{PostgreSQL (partitioning, sharding, query tuning), Redis, Kafka, Debezium (CDC), Airflow, Snowflake, data modeling, schema migrations}
@@ -126,8 +128,15 @@
 	\skillrow{Reliability}{Prometheus, Grafana, OpenTelemetry tracing, SLOs \& error budgets, PagerDuty, load testing (k6), incident review}
 	\skillrow{Security \& Compliance}{HIPAA, SOC 2 controls, audit logging, encryption at rest \& in transit, secrets management (Vault), PCI scoping}
 
+	\sidesection{Education}
+	{\small\bfseries Bachelor of Science, Computer Engineering\par}\vspace{1pt}
+	{\small University of Illinois Chicago\par Chicago, IL\par}
+
 	\switchcolumn
 	% ===================== Main column =====================
+	\mainsection{Profile}
+	Backend software engineer with 8 years of experience building APIs, data pipelines, and event-driven services across logistics, healthcare, and banking, including 5 years running Go and Python services on Kubernetes. Currently owns the event-streaming platform behind real-time shipment tracking at 40M+ events per day. Works end to end on a service, from data modeling and migrations through on-call, in regulated domains as well as high-volume ones.
+
 	\mainsection{Professional Experience}
 
 	\company{Tidewater Freight}{Chicago, IL (remote)}
@@ -146,7 +155,7 @@
 	\begin{itemize}
 		\item Built a Python and FastAPI service that ingests HL7 and FHIR records from 60+ hospital partners, validating and normalizing 3M+ patient encounters per month into a shared clinical data model.
 		\item Rebuilt the nightly claims ETL in Airflow with incremental loads into Snowflake, cutting runtime from 6 hours to 70 minutes and letting analysts query data by 7 a.m.
-		\item Implemented HIPAA audit logging, field-level encryption, and role-based access checks across 5 patient-data APIs, closing all backend findings in the company's first SOC 2 Type II audit.
+		\item Implemented HIPAA audit logging, field-level encryption, and role-based access checks across 5 patient-data APIs, closing all backend findings in the first SOC 2 Type II audit.
 	\end{itemize}
 
 	\company{Juniper Community Bank}{Milwaukee, WI}
@@ -156,9 +165,6 @@
 		\item Automated nightly ACH reconciliation against Federal Reserve settlement files, reducing manual exception handling from 3 hours to 20 minutes per day.
 	\end{itemize}
 
-	\mainsection{Education}
-	{\bfseries Bachelor of Science, Computer Engineering}\par
-	University of Illinois Chicago \,$\vert$\, Chicago, IL\par
 	\end{paracol}
 
 \end{document}
