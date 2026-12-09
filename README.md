@@ -73,10 +73,11 @@ resume-tailor/
 ├── README.md                          # Overview, prerequisites, and quickstart
 ├── HOW_TO_CUSTOMIZE.md                # Setting up your profile, with examples per career
 ├── LICENSE                            # MIT License
-├── templates/                         # Optional ATS-verified LaTeX layout, three sample careers
-│   ├── Candidate_Name_Resume.tex      #   software engineer
-│   ├── Nurse_Example_Resume.tex       #   critical-care nurse
-│   └── Sales_Example_Resume.tex       #   account executive
+├── templates/                         # Optional ATS-verified LaTeX layouts (both get every gate)
+│   ├── ATS_Classic_Resume.tex         #   classic monochrome ATS layout (operations/program manager)
+│   ├── Candidate_Name_Resume.tex      #   accented serif layout (software engineer)
+│   ├── Nurse_Example_Resume.tex       #   accented serif layout (critical-care nurse)
+│   └── Sales_Example_Resume.tex       #   accented serif layout (account executive)
 ├── examples/                          # A full worked run: posting, proposal, tailored PDF, gate output
 ├── tests/                             # End-to-end tests (python3 -m unittest discover -s tests)
 └── resume-tailor/                     # The skill folder (symlink into your agent's skills folder)

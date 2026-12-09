@@ -524,8 +524,10 @@ def main():
     step = 1
     if not is_tex:
         print(f"  {step}. Tailoring edits and checks a LaTeX file. Ask your agent to convert this resume to LaTeX")
-        print("     (keeping your own look, or using templates/Candidate_Name_Resume.tex), then run")
-        print("     init_profile.py --resume <that .tex>: it fills in base_resume and keeps your evidence bank.")
+        print("     (keeping your own look, or using templates/ATS_Classic_Resume.tex for a plain")
+        print("     black-and-white ATS layout or templates/Candidate_Name_Resume.tex for the accented")
+        print("     layout), then run init_profile.py --resume <that .tex>: it fills in base_resume")
+        print("     and keeps your evidence bank.")
         step += 1
     print(f"  {step}. Fill in the Ceiling / Do not write notes in {os.path.join(prof, 'evidence-bank.md')}.")
     print("     Easiest: ask your agent to \"interview me to fill in my resume-tailor evidence bank\".")
