@@ -104,10 +104,15 @@ a variable in it.
 ## Metrics
 
 The resume's weight rests on its concrete numbers, and a tailoring pass must
-not lose any of the base resume's metrics. `check_variant.py` extracts the
+not lose metrics from retained claims. `check_variant.py` extracts the
 figures from the base `.tex` (percentages, dollar amounts, counts like
 `4,000+`, team and unit sizes like `8-person`, durations) and fails a
-variant that drops one.
+variant that drops or re-rounds a figure inside a kept bullet or summary. When
+an entire irrelevant base bullet is intentionally cut or swapped out for a
+better evidence-bank claim, omitting its figures triggers a WARN (or a clean
+PASS when recorded as `# drop: <metric>` in `keywords.txt`). New figures are
+checked against positive claims in `evidence-bank.md` (excluding `Do not write`
+and `Open metric gaps`).
 
 - Never re-round a figure. The resume, the cover letter, and LinkedIn all
   carry the same number.

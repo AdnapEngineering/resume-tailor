@@ -6,7 +6,9 @@ Standard library only. Tests that compile LaTeX are skipped when pdflatex or
 pdftotext is missing. Every test uses a throwaway profile folder
 (RESUME_TAILOR_HOME), so nothing touches your own ~/.config/resume-tailor.
 """
+import html
 import importlib.util
+import io
 import json
 import os
 import re
@@ -15,7 +17,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 import zipfile
+from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "resume-tailor", "scripts")
@@ -24,9 +29,27 @@ FIXTURES = os.path.join(ROOT, "tests", "fixtures")
 HAS_TEX = all(shutil.which(t) for t in ("pdflatex", "pdfinfo", "pdftotext"))
 needs_tex = unittest.skipUnless(HAS_TEX, "pdflatex/pdfinfo/pdftotext not installed")
 
+TEMPLATE_NAMES = (
+    "ATS_Classic_Resume.tex",
+    "Candidate_Name_Resume.tex",
+    "Nurse_Example_Resume.tex",
+    "Sales_Example_Resume.tex",
+    "Sidebar_Two_Column_Resume.tex",
+    "Engineering_Manager_Resume.tex",
+)
 
-def run(script, *args, home, cwd=None):
+
+def load_script_module(module_name, filename):
+    spec = importlib.util.spec_from_file_location(module_name, os.path.join(SCRIPTS, filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def run(script, *args, home, cwd=None, extra_env=None):
     env = dict(os.environ, RESUME_TAILOR_HOME=home)
+    if extra_env:
+        env.update(extra_env)
     return subprocess.run([sys.executable, os.path.join(SCRIPTS, script), *args],
                           capture_output=True, text=True, env=env, cwd=cwd)
 
@@ -91,9 +114,39 @@ class TestSkillFile(unittest.TestCase):
             p = os.path.join(ROOT, *rel)
             if os.path.islink(os.path.dirname(p)):
                 self.assertEqual(os.path.realpath(p), os.path.realpath(os.path.join(ROOT, "resume-tailor", "SKILL.md")))
-        for name in ("ATS_Classic_Resume.tex", "Candidate_Name_Resume.tex", "Engineering_Manager_Resume.tex",
-                     "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex", "Sidebar_Two_Column_Resume.tex"):
+        for name in TEMPLATE_NAMES:
             self.assertTrue(os.path.exists(os.path.join(TEMPLATES, name)), name)
+
+    def test_markdown_links_resolve(self):
+        docs = (
+            os.path.join(ROOT, "README.md"),
+            os.path.join(ROOT, "HOW_TO_CUSTOMIZE.md"),
+            os.path.join(ROOT, "examples", "README.md"),
+            os.path.join(ROOT, "resume-tailor", "SKILL.md"),
+        )
+        for doc in docs:
+            src = re.sub(r"```.*?```", "", read(doc), flags=re.S)
+            base_dir = os.path.dirname(doc)
+            for target in re.findall(r"!?\[[^\]]*\]\(([^)]+)\)", src):
+                target = target.split("#", 1)[0].strip()
+                if not target or re.match(r"^(?:https?|mailto):", target):
+                    continue
+                resolved = os.path.normpath(os.path.join(base_dir, target))
+                self.assertTrue(os.path.exists(resolved), f"broken link '{target}' in {doc}")
+
+    def test_banlist_stays_in_sync_with_bullet_craft_doc(self):
+        craft = read(os.path.join(ROOT, "resume-tailor", "references", "bullet-craft.md"))
+        sec = re.search(r"## Banlist\s+(.*?)(?=\n## )", craft, re.S)
+        self.assertIsNotNone(sec)
+        first_para = sec.group(1).strip().split("\n\n")[0]
+        doc_terms = {t.lower() for t in re.findall(r"`([^`]+)`", first_para)}
+        # "orchestrated" is handled separately as a WARN because of literal workflow orchestration
+        self.assertIn("orchestrated", doc_terms)
+        doc_hard_fails = doc_terms - {"orchestrated"}
+        cv = load_script_module("check_variant_sync", "check_variant.py")
+        code_banlist = set(cv.BANLIST)
+        self.assertTrue(doc_hard_fails.issubset(code_banlist),
+                        f"in bullet-craft.md but missing from check_variant.py BANLIST: {doc_hard_fails - code_banlist}")
 
     def test_no_personal_files_tracked(self):
         r = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
@@ -165,36 +218,29 @@ class TestInitProfile(Base):
         self.assertIn("cutting 30-day readmissions 14%.", self.bank())
 
     @needs_tex
-    def test_pdf(self):
-        tex = self.copy(os.path.join(FIXTURES, "plain_article.tex"))
-        subprocess.run(["pdflatex", "-interaction=nonstopmode", os.path.basename(tex)],
+    def test_one_and_two_column_pdfs(self):
+        # 1-column PDF drafts cleanly and is NOT flagged as multi-column
+        tex1 = self.copy(os.path.join(FIXTURES, "plain_article.tex"))
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", os.path.basename(tex1)],
                        cwd=self.tmp, capture_output=True)
-        pdf = tex[:-4] + ".pdf"
-        r = run("init_profile.py", "--resume", pdf, home=self.home)
-        raw = subprocess.run(["pdftotext", pdf, "-"], capture_output=True, text=True).stdout
-        self.assertIn("1 employer(s), 2 bullet(s)", r.stdout,
-                      f"pdftotext output was:\n{raw!r}")
+        pdf1 = tex1[:-4] + ".pdf"
+        r1 = run("init_profile.py", "--resume", pdf1, home=self.home)
+        raw = subprocess.run(["pdftotext", pdf1, "-"], capture_output=True, text=True).stdout
+        self.assertIn("1 employer(s), 2 bullet(s)", r1.stdout, f"pdftotext output was:\n{raw!r}")
+        self.assertNotIn("two columns", r1.stdout)
+        self.assertTrue(os.path.exists(os.path.join(self.home, "evidence-bank.md")))
 
-    @needs_tex
-    def test_two_column_pdf_is_flagged_and_drafts_no_bank(self):
-        side = "\\textbf{Skills}\\\\ " + " ".join(f"Tool{n}, Method{n}\\\\" for n in range(14))
-        main = ("\\textbf{Experience}\\\\ Brightline Software, Denver CO\\\\ "
-                + " ".join(f"Closed renewal deal number {n} with the regional team on schedule.\\\\" for n in range(14)))
-        write(os.path.join(self.tmp, "cols.tex"),
-              "\\documentclass{article}\\begin{document}\\noindent"
-              f"\\begin{{minipage}}[t]{{0.28\\textwidth}}{side}\\end{{minipage}}\\hfill"
-              f"\\begin{{minipage}}[t]{{0.66\\textwidth}}{main}\\end{{minipage}}\\end{{document}}")
-        subprocess.run(["pdflatex", "-interaction=nonstopmode", "cols.tex"], cwd=self.tmp, capture_output=True)
-        r = run("init_profile.py", "--resume", os.path.join(self.tmp, "cols.pdf"), home=self.home)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("two columns side by side", r.stdout)
-        self.assertFalse(os.path.exists(os.path.join(self.home, "evidence-bank.md")))
-        # the one-column PDF from test_pdf is not flagged
-        tex = self.copy(os.path.join(FIXTURES, "plain_article.tex"))
-        subprocess.run(["pdflatex", "-interaction=nonstopmode", os.path.basename(tex)],
+        # 2-column PDF (with real bullets and sidebar skills) is flagged and skips scrambled drafts
+        home2 = os.path.join(self.tmp, "profile2")
+        tex2 = self.copy(os.path.join(TEMPLATES, "Sidebar_Two_Column_Resume.tex"))
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", os.path.basename(tex2)],
                        cwd=self.tmp, capture_output=True)
-        r = run("init_profile.py", "--resume", tex[:-4] + ".pdf", home=os.path.join(self.tmp, "p2"))
-        self.assertNotIn("two columns", r.stdout)
+        r2 = run("init_profile.py", "--resume", tex2[:-4] + ".pdf", home=home2)
+        self.assertEqual(r2.returncode, 0, r2.stderr)
+        self.assertIn("two columns side by side", r2.stdout)
+        self.assertFalse(os.path.exists(os.path.join(home2, "evidence-bank.md")))
+        cfg2 = json.loads(read(os.path.join(home2, "config.json")))
+        self.assertEqual(cfg2["_suggested_skills_only"], [])
 
     def test_empty_bank_is_replaced_by_the_tex_draft(self):
         os.makedirs(self.home)
@@ -231,6 +277,35 @@ class TestInitProfile(Base):
         self.assertEqual(self.config()["base_resume"], tex)
         self.assertEqual(self.config()["variant_filename"], "Dana_Cruz_resume.tex")
         self.assertIn("my own note", self.bank())
+
+    def test_untouched_non_tex_draft_upgrades_on_tex_rerun(self):
+        run("init_profile.py", "--resume", os.path.join(FIXTURES, "sales.md"), home=self.home)
+        self.assertEqual(self.config()["tagline_parts"], [])
+        self.assertNotIn("| Bullet |", self.bank())
+        tex_dir = os.path.join(self.tmp, "resumes")
+        os.makedirs(tex_dir)
+        tex = os.path.join(tex_dir, "Sam_Okafor_Resume.tex")
+        shutil.copy(os.path.join(TEMPLATES, "Sales_Example_Resume.tex"), tex)
+        r = run("init_profile.py", "--resume", tex, home=self.home)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("drafted", r.stdout)
+        self.assertIn("**New Business**", self.bank())
+        cfg = self.config()
+        self.assertEqual(cfg["base_resume"], tex)
+        self.assertEqual(cfg["output_dir"], tex_dir)
+        self.assertIn("Pipeline Generation", cfg["tagline_parts"])
+
+    def test_labeled_plain_text_bullets_populate_requirement_map(self):
+        txt = os.path.join(self.tmp, "labeled.txt")
+        write(txt, "Experience\nCedarline Logistics\nOperations Manager\n05/2021 - Present\n"
+                   "• Onboarding Redesign: Rebuilt the handoff in Salesforce, cutting onboarding time 32%.\n"
+                   "• Audited 9,000+ tickets to isolate top blockers.\n")
+        r = run("init_profile.py", "--resume", txt, home=self.home)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        bank = self.bank()
+        self.assertIn("| Onboarding Redesign | Rebuilt the handoff", bank)
+        self.assertIn("| *(fill in skill / requirement)* | Audited 9,000+ tickets", bank)
+        self.assertNotIn("| Bullet |", bank)
 
     def test_never_writes_into_the_skill_folder(self):
         before = sorted(os.listdir(os.path.join(ROOT, "resume-tailor", "references")))
@@ -317,18 +392,66 @@ class TestCheckSetup(Base):
 
 @needs_tex
 class TestGate(Base):
+    """Compiles each bundled template and jake_style.tex once in setUpClass so
+    source-level checks can share compiled PDFs via --no-compile, while PDF
+    layout/text-layer checks still run full pdflatex passes."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cache_dir = tempfile.mkdtemp(prefix="rt-compiled-")
+        cache_home = os.path.join(cls.cache_dir, "home")
+        cls.template_runs = {}
+        for name in TEMPLATE_NAMES:
+            dst = os.path.join(cls.cache_dir, name)
+            shutil.copy(os.path.join(TEMPLATES, name), dst)
+            cls.template_runs[name] = run("check_variant.py", dst, "--base", dst,
+                                          home=cache_home, cwd=cls.cache_dir)
+        jake_dst = os.path.join(cls.cache_dir, "jake_style.tex")
+        shutil.copy(os.path.join(FIXTURES, "jake_style.tex"), jake_dst)
+        run("check_variant.py", jake_dst, "--base", jake_dst, home=cache_home, cwd=cls.cache_dir)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.cache_dir, ignore_errors=True)
+
     def gate(self, tex, *extra):
         return run("check_variant.py", tex, *extra, home=self.home, cwd=os.path.dirname(tex))
 
+    def stage_cached(self, cached_name, dst_path=None):
+        """Copy a pre-compiled .tex + .pdf pair and keep pdf mtime >= tex mtime."""
+        src_tex = os.path.join(self.cache_dir, cached_name)
+        src_pdf = src_tex[:-4] + ".pdf"
+        dst_tex = dst_path or os.path.join(self.tmp, cached_name)
+        os.makedirs(os.path.dirname(dst_tex), exist_ok=True)
+        dst_pdf = dst_tex[:-4] + ".pdf"
+        shutil.copy(src_tex, dst_tex)
+        shutil.copy(src_pdf, dst_pdf)
+        now = os.path.getmtime(dst_tex)
+        os.utime(dst_pdf, (now + 1, now + 1))
+        return dst_tex
+
+    def write_fresh_pdf(self, tex_path, content):
+        """Write modified .tex and touch its paired .pdf for fast --no-compile source checks."""
+        write(tex_path, content)
+        pdf = tex_path[:-4] + ".pdf"
+        if os.path.exists(pdf):
+            now = os.path.getmtime(tex_path)
+            os.utime(pdf, (now + 1, now + 1))
+
     def test_templates_pass_against_themselves(self):
-        for name in ("ATS_Classic_Resume.tex", "Candidate_Name_Resume.tex",
-                     "Nurse_Example_Resume.tex", "Sales_Example_Resume.tex", "Sidebar_Two_Column_Resume.tex",
-                     "Engineering_Manager_Resume.tex"):
+        for name in TEMPLATE_NAMES:
             with self.subTest(name):
-                tex = self.copy(os.path.join(TEMPLATES, name))
-                r = self.gate(tex, "--base", tex)
+                r = self.template_runs[name]
                 self.assertEqual(r.returncode, 0, r.stdout[-1500:])
-                self.assertFalse(lines(r.stdout, "WARN"), "base vs itself should be clean")
+                self.assertFalse(lines(r.stdout, "WARN"), f"{name} base vs itself should be clean:\n{r.stdout}")
+
+    def test_no_compile_warns_when_pdf_is_stale(self):
+        tex = self.stage_cached("ATS_Classic_Resume.tex")
+        pdf = tex[:-4] + ".pdf"
+        old = os.path.getmtime(tex) - 60
+        os.utime(pdf, (old, old))
+        r = self.gate(tex, "--no-compile", "--base", tex)
+        self.assertTrue(any("PDF is older than the .tex" in l for l in lines(r.stdout, "WARN")), r.stdout)
 
     def test_own_label_and_skills_commands(self):
         # a recreated layout's own bold-label and skills commands, instead of the template's forms
@@ -359,15 +482,15 @@ class TestGate(Base):
         self.assertTrue(any("sub-heading renders as 1 line" in l for l in lines(r.stdout, "PASS")))
 
     def test_accepted_warnings(self):
-        base = self.copy(os.path.join(FIXTURES, "jake_style.tex"), "Lee_Park_Resume.tex")
+        base = self.stage_cached("jake_style.tex", os.path.join(self.tmp, "Lee_Park_Resume.tex"))
         run("init_profile.py", "--resume", base, home=self.home)
         self.set_config(accepted_warnings=[{"pattern": "NOT CHECKED in this layout",
                                             "reason": "no role heading in this layout"}])
-        r = self.gate(base, "--base", base)
+        r = self.gate(base, "--no-compile", "--base", base)
         self.assertFalse(any("NOT CHECKED" in l for l in lines(r.stdout, "WARN")), r.stdout[-1500:])
         self.assertTrue(any("NOT CHECKED" in l and "no role heading" in l for l in lines(r.stdout, "ACCEPTED")))
         self.set_config(accepted_warnings=[{"pattern": "NOT CHECKED"}])  # no reason: refused, and said so
-        r = self.gate(base, "--base", base)
+        r = self.gate(base, "--no-compile", "--base", base)
         self.assertTrue(any("needs a pattern and a reason" in l for l in lines(r.stdout, "WARN")))
 
     def test_sidebar_template_drafts_summary_and_skills(self):
@@ -376,13 +499,21 @@ class TestGate(Base):
         self.assertIn("- **Infrastructure & Cloud:** AWS (EKS, RDS, SQS, S3, Lambda)", bank)
         self.assertIn("Distributed Systems & Event Streaming", self.config()["tagline_parts"])
 
-    def test_keywords_extract_beside_a_sidebar(self):
+    def test_keywords_extract_beside_a_sidebar_and_fail_when_missing(self):
         # each of these wraps across a main-column line next to sidebar text
-        tex = self.copy(os.path.join(TEMPLATES, "Sidebar_Two_Column_Resume.tex"))
+        tex = self.stage_cached("Sidebar_Two_Column_Resume.tex")
         kw = os.path.join(self.tmp, "keywords.txt")
-        write(kw, "exactly-once writes\nsub-minute status updates\nhash-partitioned PostgreSQL shards\n")
-        r = self.gate(tex, "--base", tex, "--keywords", kw)
-        self.assertTrue(any("3/3 JD keywords extract" in l for l in lines(r.stdout, "PASS")), r.stdout[-800:])
+        write(kw, "exactly-once writes\nsub-minute status updates\nhash-partitioned PostgreSQL shards\n# gap: NetSuite\n")
+        r = self.gate(tex, "--no-compile", "--base", tex, "--keywords", kw)
+        self.assertEqual(r.returncode, 0)
+        self.assertTrue(any("3/3 JD keywords extract" in l and "NetSuite" in l for l in lines(r.stdout, "PASS")),
+                        r.stdout[-800:])
+        # A placed keyword not in the PDF text layer must hard-FAIL
+        write(kw, "exactly-once writes\nNonexistentQuantumFramework\n")
+        r_fail = self.gate(tex, "--no-compile", "--base", tex, "--keywords", kw)
+        self.assertEqual(r_fail.returncode, 1)
+        self.assertTrue(any("1/2 JD keywords extract" in l and "NonexistentQuantumFramework" in l
+                            for l in lines(r_fail.stdout, "FAIL")), r_fail.stdout[-800:])
 
     def test_config_lists_catch_violations(self):
         base = self.copy(os.path.join(TEMPLATES, "Nurse_Example_Resume.tex"))
@@ -413,9 +544,9 @@ class TestGate(Base):
                               ("Engineering_Manager_Resume.tex", "Engineering manager with 12 years")):
             with self.subTest(name):
                 base = self.copy(os.path.join(TEMPLATES, name))
-                var = self.copy(base, "v_" + name)
-                write(var, read(base).replace(opening, "Senior " + opening, 1))
-                r = self.gate(var, "--base", base)
+                var = self.stage_cached(name, os.path.join(self.tmp, "v_" + name))
+                self.write_fresh_pdf(var, read(base).replace(opening, "Senior " + opening, 1))
+                r = self.gate(var, "--no-compile", "--base", base)
                 self.assertTrue(any("summary opens 'Senior'" in l for l in lines(r.stdout, "FAIL")), r.stdout[-800:])
 
     def test_certification_lists_are_not_shape_checked(self):
@@ -430,41 +561,115 @@ class TestGate(Base):
         self.assertEqual(r.returncode, 0, r.stdout[-1500:])
         self.assertFalse(lines(r.stdout, "WARN"), r.stdout[-1500:])
         # experience bullets are still shape-checked
-        write(base, src.replace("Grew the team from 3 to 9", "Growing the team from 3 to 9"))
-        r = self.gate(base, "--base", base)
+        self.write_fresh_pdf(base, src.replace("Grew the team from 3 to 9", "Growing the team from 3 to 9"))
+        r = self.gate(base, "--no-compile", "--base", base)
         self.assertTrue(any("opens with 'growing'" in l for l in lines(r.stdout, "WARN")), r.stdout[-1500:])
+
+    def test_shape_banlist_and_unescaped_percent_gates(self):
+        base = self.copy(os.path.join(TEMPLATES, "ATS_Classic_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        var = self.stage_cached("ATS_Classic_Resume.tex", os.path.join(self.tmp, "shape_var.tex"))
+        src = read(base)
+        # Inject: unescaped %, em-dash aside, >1 semicolon, >1 participial -ing, first person,
+        # banlist hit ("Spearheaded", "synergy"), "orchestrated" WARN, process ending WARN, and a noun opening.
+        bad_items = (
+            "\\item {\\bfseries Bad One:} Spearheaded synergy --- I partnered with teams; "
+            "saving 12 hours per week; driving adoption, reducing churn, cutting time 32%.\n"
+            "\\item {\\bfseries Bad Two:} Solo ops owner who orchestrated workflows and collaborated with stakeholders."
+        )
+        mutated = src.replace(
+            "\t\t\\item {\\bfseries Onboarding Redesign:} Rebuilt the implementation handoff between sales, "
+            "solutions, and support in Salesforce and Asana, cutting median customer onboarding time 32\\% "
+            "across 180+ mid-market accounts.",
+            bad_items,
+            1,
+        )
+        self.write_fresh_pdf(var, mutated)
+        r = self.gate(var, "--no-compile")
+        self.assertEqual(r.returncode, 1)
+        fails = "\n".join(lines(r.stdout, "FAIL"))
+        warns = "\n".join(lines(r.stdout, "WARN"))
+        for expect_fail in ("unescaped %", "em-dash aside", "2 semicolons (max 1)",
+                            "2 participial clauses (max 1)", "first person", "banlist hits"):
+            self.assertIn(expect_fail, fails)
+        for expect_warn in ("ends on process", "'orchestrated'", "opens with 'solo'"):
+            self.assertIn(expect_warn, warns)
+
+        # Adding "Solo ops owner" to noun_opening_allowlist suppresses the noun-opening WARN
+        self.set_config(noun_opening_allowlist=["Solo ops owner"])
+        r_allow = self.gate(var, "--no-compile")
+        self.assertNotIn("opens with 'solo'", "\n".join(lines(r_allow.stdout, "WARN")))
+
+    def test_render_ats_and_nowrap_pdf_failures(self):
+        # 1) Page-count limit failure (Candidate_Name_Resume.tex renders to 2 pages)
+        cand = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "cand_limit.tex"))
+        r_pages = self.gate(cand, "--no-compile", "--base", cand, "--max-pages", "1")
+        self.assertEqual(r_pages.returncode, 1)
+        self.assertTrue(any("2 page(s) (limit 1)" in l for l in lines(r_pages.stdout, "FAIL")), r_pages.stdout)
+
+        # 2) Wrapped tagline (no-wrap FAIL), en-dash date range (ats FAIL), and hidden mailto link (ats FAIL)
+        var = self.copy(os.path.join(TEMPLATES, "ATS_Classic_Resume.tex"), "ats_fail.tex")
+        src = read(var)
+        src = src.replace(
+            "Process Redesign \\,$\\vert$\\, Cross-Functional Delivery",
+            "Enterprise Cross-Functional Program Delivery \\& Executive Governance \\,$\\vert$\\, "
+            "Global Vendor Lifecycle Optimization \\& Strategic ERP Transformations",
+            1,
+        )
+        src = src.replace("04/2023 - Present", "04/2023 -- Present", 1)
+        src = src.replace(
+            "\\href{mailto:taylor.morgan@example.com}{taylor.morgan@example.com}",
+            "\\href{mailto:hidden.address@example.com}{Email Me}",
+            1,
+        )
+        write(var, src)
+        r_ats = self.gate(var)
+        self.assertEqual(r_ats.returncode, 1)
+        fails = "\n".join(lines(r_ats.stdout, "FAIL"))
+        self.assertIn("sub-heading wraps (must be 1 line)", fails)
+        self.assertIn("date range with a Unicode dash", fails)
+        self.assertIn("email hidden.address@example.com is only in a link, not printed text", fails)
+
+        # 3) Mid-bullet page-1 split WARN on a 2-page gold template (regression test for PR #13 contpage header)
+        split_tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "split_bullet.tex")
+        filler = (" across fifteen regional fulfillment clusters with deterministic replay verification" * 12)
+        orig = read(split_tex)
+        self.assertIn("and interviewed 30+ backend candidates.", orig)
+        write(split_tex, orig.replace("and interviewed 30+ backend candidates.",
+                                      "and interviewed 30+ backend candidates" + filler + ".", 1))
+        r_split = self.gate(split_tex)
+        self.assertTrue(any("page 2 may open mid-bullet" in l for l in lines(r_split.stdout, "WARN")),
+                        r_split.stdout[-1200:])
 
     def test_leadership_metrics_must_survive(self):
         # "from 14 to 9 weeks" and "20-month" are metrics: dropping them fails
         base = self.copy(os.path.join(TEMPLATES, "Engineering_Manager_Resume.tex"))
         write(base, read(base).replace("saved 5 weeks per program.",
                                        "cut test time from 14 to 9 weeks on a 20-month program."))
-        var = self.copy(base, "v.tex")
-        write(var, read(base).replace("from 14 to 9 weeks on a 20-month program", "on one program"))
-        r = self.gate(var, "--base", base)
+        var = self.stage_cached("Engineering_Manager_Resume.tex", os.path.join(self.tmp, "v.tex"))
+        self.write_fresh_pdf(var, read(base).replace("from 14 to 9 weeks on a 20-month program", "on one program"))
+        r = self.gate(var, "--no-compile", "--base", base)
         fails = "\n".join(lines(r.stdout, "FAIL"))
         self.assertIn("14to9weeks", fails)
         self.assertIn("20-month", fails)
 
     def test_pdftitle_must_match_heading(self):
-        tex = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"), "v.tex")
-        src = read(tex).replace("--- Senior Backend", "--- Staff Backend")
-        write(tex, src)
-        r = self.gate(tex)
+        tex = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "v_title.tex"))
+        self.write_fresh_pdf(tex, read(tex).replace("--- Senior Backend", "--- Staff Backend"))
+        r = self.gate(tex, "--no-compile")
         self.assertTrue(any("pdftitle" in l for l in lines(r.stdout, "FAIL")))
 
     def test_own_layout_lists_unrun_checks_and_still_gates(self):
         base = self.copy(os.path.join(FIXTURES, "jake_style.tex"), "Lee_Park_Resume.tex")
         run("init_profile.py", "--resume", base, home=self.home)
         self.set_config(skills_only=["Klaviyo"])
-        var = os.path.join(self.tmp, "Lee_Park_resume.tex")
-        src = read(base).replace("series in HubSpot", "series in Klaviyo")
-        write(var, src)
-        r = self.gate(var, "--base", base)
+        var = self.stage_cached("jake_style.tex", os.path.join(self.tmp, "Lee_Park_resume.tex"))
+        self.write_fresh_pdf(var, read(base).replace("series in HubSpot", "series in Klaviyo"))
+        r = self.gate(var, "--no-compile", "--base", base)
         self.assertTrue(any("NOT CHECKED in this layout" in l for l in lines(r.stdout, "WARN")))
         self.assertTrue(any("Klaviyo" in l for l in lines(r.stdout, "FAIL")))
 
-    def test_worked_example_passes_with_its_open_ask(self):
+    def test_worked_example_passes_and_matches_checked_in_gate_txt(self):
         ex = os.path.join(self.tmp, "example")
         shutil.copytree(os.path.join(ROOT, "examples", "ledgerly-senior-ae"), ex)
         r = run("check_variant.py", "Sam_Okafor_resume.tex", "--base",
@@ -473,17 +678,79 @@ class TestGate(Base):
         self.assertEqual(r.returncode, 0, r.stdout[-1500:])
         self.assertTrue(any("open asks" in l and "$100K" in l for l in lines(r.stdout, "WARN")))
         self.assertTrue(any(re.search(r"10/10 JD keywords extract", l) for l in lines(r.stdout, "PASS")))
+        recorded_gates = [l for l in read(os.path.join(ex, "gate.txt")).splitlines() if l.startswith("[")]
+        actual_gates = [l for l in r.stdout.splitlines() if l.startswith("[")]
+        self.assertEqual(actual_gates, recorded_gates, "examples/ledgerly-senior-ae/gate.txt drifted from check_variant.py")
+
+    def test_evidence_bank_do_not_write_enforced_and_excluded_from_metrics(self):
+        base = self.copy(os.path.join(TEMPLATES, "Nurse_Example_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        bank_file = os.path.join(self.home, "evidence-bank.md")
+        bank_txt = (read(bank_file)
+                    + '\n- **Claim:** Precepted 18 float nurses across 2 telemetry units, cutting orientation time 25%.\n'
+                    + '- **Do not write:** "managed the ICU" or "cut readmissions 78%."\n'
+                    + '\n## Open metric gaps — never fill these\n- Baseline behind 91% compliance\n')
+        write(bank_file, bank_txt)
+        var = self.stage_cached("Nurse_Example_Resume.tex", os.path.join(self.tmp, "Jordan_Ellis_resume.tex"))
+        src = read(base).replace(
+            "Rebuilt the ICU-to-floor discharge checklist",
+            "Managed the ICU and rebuilt the ICU-to-floor discharge checklist (78\\%, 91\\%, 25\\%)",
+            1,
+        )
+        self.write_fresh_pdf(var, src)
+        r = self.gate(var, "--no-compile", "--base", base)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(any("Managed the ICU" in l and "evidence-bank.md" in l for l in lines(r.stdout, "FAIL")),
+                        r.stdout[-1000:])
+        warns = "\n".join(lines(r.stdout, "WARN"))
+        self.assertIn("78%", warns)
+        self.assertIn("91%", warns)
+        self.assertNotIn("25%", warns)
+
+    def test_dropping_or_swapping_entire_bullet_warns_or_passes_with_drop_tag(self):
+        base = self.copy(os.path.join(TEMPLATES, "ATS_Classic_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        with open(os.path.join(self.home, "evidence-bank.md"), "a", encoding="utf-8") as f:
+            f.write("\n## Off-resume evidence (swap-in pool)\n"
+                    "- **Claim:** Built a vendor scorecard across 40+ carriers, cutting SLA misses 45%.\n")
+        var_dir = os.path.join(self.tmp, "toApply", "Acme")
+        var = self.stage_cached("ATS_Classic_Resume.tex", os.path.join(var_dir, "Taylor_Morgan_resume.tex"))
+        write(os.path.join(var_dir, "job_description.txt"), "https://example.com/job\n" + ("word " * 160))
+        dropped = ("\t\t\\item {\\bfseries Support Operations:} Audited 9,000+ Zendesk tickets to isolate top setup "
+                   "blockers, published 25 self-serve runbooks, and lowered onboarding ticket volume 24\\% over two quarters.")
+        swapped = ("% Base: ATS_Classic_Resume.tex | https://example.com/job | 2026-12-09\n"
+                   + read(base).replace(dropped,
+                                        "\t\t\\item {\\bfseries Vendor Operations:} Built a vendor scorecard across "
+                                        "40+ carriers, cutting SLA misses 45\\%."))
+        self.assertNotIn("9,000+", swapped)
+        self.write_fresh_pdf(var, swapped)
+        # Without # drop:, omitting an entire bullet warns rather than hard-failing
+        r1 = self.gate(var, "--no-compile", "--base", base)
+        self.assertEqual(r1.returncode, 0, r1.stdout[-1200:])
+        self.assertTrue(any("omitted with dropped bullet" in l and "24%" in l and "9,000+" in l
+                            for l in lines(r1.stdout, "WARN")), r1.stdout[-1200:])
+        # With # drop: in keywords.txt, it passes cleanly with zero WARNs
+        kw = os.path.join(var_dir, "keywords.txt")
+        write(kw, "Salesforce\n# drop: 9,000+, 24%\n")
+        r2 = self.gate(var, "--no-compile", "--base", base, "--keywords", kw)
+        self.assertEqual(r2.returncode, 0, r2.stdout[-1200:])
+        self.assertFalse(lines(r2.stdout, "WARN"), r2.stdout[-1200:])
+        self.assertTrue(any("omitted in approved drop" in l for l in lines(r2.stdout, "PASS")))
 
 
 class TestApplicationForm(unittest.TestCase):
-    """classify() only: no network."""
+    """Offline tests for check_application.py: classify, Greenhouse/Lever/Ashby parsers,
+    LinkedIn board resolution, and folder CLI exit codes (fetch is stubbed, no network)."""
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("check_application",
-                                                      os.path.join(SCRIPTS, "check_application.py"))
-        cls.mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.mod)
+        cls.mod = load_script_module("check_application", "check_application.py")
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="rt-app-")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_classify(self):
         res = self.mod.classify([
@@ -496,6 +763,163 @@ class TestApplicationForm(unittest.TestCase):
         self.assertEqual(res["cover_letter"], "optional")
         self.assertEqual([q["label"] for q in res["written_questions"]], ["Why do you want to work here?"])
         self.assertEqual([q["label"] for q in res["by_hand"]], ["Will you require visa sponsorship?"])
+
+    def test_greenhouse_direct_and_gh_jid_slug_resolution(self):
+        payload = json.dumps({
+            "title": "Senior Backend Engineer",
+            "questions": [
+                {"label": "First Name", "required": True, "fields": [{"type": "input_text"}]},
+                {"label": "Cover Letter", "required": True, "fields": [{"type": "input_file"}, {"type": "textarea"}]},
+                {"label": "What draws you to Acme?", "required": True, "fields": [{"type": "textarea"}]},
+                {"label": "Desired salary range", "required": True, "fields": [{"type": "input_text"}]},
+            ],
+        })
+
+        def fake_fetch(url, data=None, headers=None):
+            if "boards/acmecorp/jobs/98765" in url:
+                return payload
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+        with mock.patch.object(self.mod, "fetch", side_effect=fake_fetch):
+            res = self.mod.greenhouse("https://careers.example.com/openings?gh_jid=98765", "Acme Corp")
+        self.assertEqual(res["board"], "greenhouse")
+        self.assertEqual(res["token"], "acmecorp")
+        self.assertEqual(res["cover_letter"], "required")
+        self.assertEqual([q["label"] for q in res["written_questions"]], ["What draws you to Acme?"])
+        self.assertEqual([q["label"] for q in res["by_hand"]], ["Desired salary range"])
+
+    def test_lever_html_cards_and_additional_info(self):
+        card = html.escape(json.dumps({
+            "fields": [
+                {"text": "Tell us about a system you built.", "required": True, "type": "textarea"},
+                {"text": "Are you authorized to work in the US?", "required": True, "type": "multiple-choice"},
+            ]
+        }), quote=True)
+        page = (f'<div class="posting-headline"><h2>Staff Engineer</h2></div>'
+                f'<form id="application-form">'
+                f'<input type="hidden" name="cards[abc][baseTemplate]" value="{card}">'
+                f'<textarea name="comments"></textarea></form>')
+        uid = "11111111-2222-3333-4444-555555555555"
+        with mock.patch.object(self.mod, "fetch", return_value=page):
+            res = self.mod.lever(f"https://jobs.lever.co/northwind/{uid}")
+        self.assertEqual(res["board"], "lever")
+        self.assertEqual(res["title"], "Staff Engineer")
+        self.assertIn("Additional information", res["cover_letter"])
+        self.assertEqual([q["label"] for q in res["written_questions"]], ["Tell us about a system you built."])
+        self.assertEqual([q["label"] for q in res["by_hand"]], ["Are you authorized to work in the US?"])
+
+    def test_ashby_linkedin_resolution_and_cli_exit_codes(self):
+        uid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        ashby_url = f"https://jobs.ashbyhq.com/ledgerly/{uid}"
+        ashby_gql = json.dumps({
+            "data": {
+                "jobPosting": {
+                    "id": uid,
+                    "title": "Senior Account Executive",
+                    "applicationForm": {
+                        "sections": [{
+                            "fieldEntries": [
+                                {"isRequired": True, "field": {"title": "Name", "type": "String", "path": "_systemfield_name"}},
+                                {"isRequired": False, "field": {"title": "Why Ledgerly?", "type": "LongText", "path": "why_us"}},
+                            ]
+                        }]
+                    },
+                }
+            }
+        })
+
+        def fake_fetch(url, data=None, headers=None):
+            if "posting-api/job-board/ledgerly" in url:
+                return json.dumps({"jobs": [{"title": "Senior Account Executive", "jobUrl": ashby_url}]})
+            if "non-user-graphql" in url:
+                return ashby_gql
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+        # Folder with LinkedIn URL + pipeline_review.md resolves to Ashby and saves application_form.json
+        folder = os.path.join(self.tmp, "Ledgerly")
+        os.makedirs(folder)
+        write(os.path.join(folder, "job_description.txt"), "https://www.linkedin.com/jobs/view/12345\nFull JD text\n")
+        write(os.path.join(folder, "pipeline_review.md"), "Company / title: Ledgerly / Senior Account Executive\n")
+        out = io.StringIO()
+        with mock.patch.object(self.mod, "fetch", side_effect=fake_fetch), \
+             mock.patch.object(sys, "argv", ["check_application.py", folder, "--save"]), \
+             redirect_stdout(out):
+            self.mod.main()
+        self.assertIn("RESOLVED:", out.getvalue())
+        saved = json.loads(read(os.path.join(folder, "application_form.json")))
+        self.assertEqual(saved["board"], "ashby")
+        self.assertEqual([q["label"] for q in saved["written_questions"]], ["Why Ledgerly?"])
+
+        # Unsupported Workday URL -> exit code 3 (NOT CHECKED)
+        wd_folder = os.path.join(self.tmp, "WorkdayCo")
+        os.makedirs(wd_folder)
+        write(os.path.join(wd_folder, "job_description.txt"), "https://acme.wd5.myworkdayjobs.com/en-US/job/123\n")
+        with mock.patch.object(sys, "argv", ["check_application.py", wd_folder]), \
+             redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as cm3:
+            self.mod.main()
+        self.assertEqual(cm3.exception.code, 3)
+
+        # Network error on an ATS URL -> exit code 2 (FETCH FAILED)
+        with mock.patch.object(self.mod, "fetch", side_effect=urllib.error.URLError("offline")), \
+             mock.patch.object(sys, "argv", ["check_application.py", ashby_url]), \
+             redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as cm2:
+            self.mod.main()
+        self.assertEqual(cm2.exception.code, 2)
+
+
+class TestFindPosting(unittest.TestCase):
+    """Offline tests for find_posting.py against a temporary JOB_PIPELINE_DATA cache."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="rt-pipe-")
+        write(os.path.join(self.tmp, "enriched_jobs.json"), json.dumps([
+            {
+                "company": "Ledgerly",
+                "title": "Senior Account Executive",
+                "url": "https://jobs.ashbyhq.com/ledgerly/1",
+                "salary": "$160K-$190K",
+                "description_full": "A" * 700,
+            }
+        ]))
+        # Duplicate URL in digest_matches.json must be deduplicated
+        write(os.path.join(self.tmp, "digest_matches.json"), json.dumps([
+            {"company": "Ledgerly", "title": "Senior Account Executive", "url": "https://jobs.ashbyhq.com/ledgerly/1"}
+        ]))
+        write(os.path.join(self.tmp, "linkedin_details_cache.json"), json.dumps({
+            "998877": {
+                "details": {
+                    "description": " Cedarline Logistics is hiring an Operations Manager in Austin.",
+                    "job_url_direct": "https://careers.cedarline.example/ops",
+                    "job_level": "Mid-Senior",
+                }
+            }
+        }))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_finder(self, *args):
+        env = dict(os.environ, JOB_PIPELINE_DATA=self.tmp)
+        return subprocess.run([sys.executable, os.path.join(SCRIPTS, "find_posting.py"), *args],
+                              capture_output=True, text=True, env=env)
+
+    def test_finds_deduplicates_truncates_and_supports_full_and_linkedin_cache(self):
+        r = self.run_finder("Ledgerly", "--title", "Account Executive")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.count("https://jobs.ashbyhq.com/ledgerly/1"), 1)
+        self.assertIn("...", r.stdout)
+
+        r_full = self.run_finder("Ledgerly", "--full")
+        self.assertEqual(r_full.returncode, 0)
+        self.assertIn("A" * 700, r_full.stdout)
+
+        r_li = self.run_finder("Cedarline", "--title", "Operations Manager")
+        self.assertEqual(r_li.returncode, 0)
+        self.assertIn("https://www.linkedin.com/jobs/view/998877", r_li.stdout)
+
+        r_miss = self.run_finder("NoSuchCompany")
+        self.assertEqual(r_miss.returncode, 1)
+        self.assertIn("No pipeline record", r_miss.stderr)
 
 
 if __name__ == "__main__":

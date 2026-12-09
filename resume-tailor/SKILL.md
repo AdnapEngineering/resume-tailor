@@ -171,8 +171,10 @@ user approving work they never saw. The checkpoints:
    re-rounded numbers. Copy them from the resume text the user sees (the
    PDF's pages), not from the mixed-up text layer of a two-column PDF. Save
    it as `<output_dir>/<First_Last>_Resume.tex`, compile it, and rerun
-   `init_profile.py --resume <that .tex>`: it fills in `base_resume` and
-   drafts the evidence bank, or keeps the one step 2 drafted. At the
+   `init_profile.py --resume <that .tex>`: it fills in `base_resume` (plus
+   `output_dir`, `tagline_parts`, and `_suggested_skills_only`) and upgrades an
+   untouched non-LaTeX draft of `evidence-bank.md` from the structured `.tex`
+   (while keeping any hand-edited bank intact). At the
    checkpoint, show the PDF next to the original and list every change from
    the original, however small, for the user to approve: reworded text,
    merged or split lines, dropped icons, and the one change the gate
@@ -189,11 +191,18 @@ user approving work they never saw. The checkpoints:
    versus the team's; the strongest verb they'd defend in an interview; how
    each number was measured (and whether it has a baseline); any internal
    names an employer shouldn't see. Write the answers into that bullet's
-   **Ceiling** and **Do not write** lines, replacing the TODOs. Then ask
+   **Ceiling** and **Do not write** lines, replacing the TODOs—put exact
+   forbidden phrases in double quotes on **Do not write** (e.g. `"managed a team
+   of 3"`, `"Project Chimera"`) so `check_variant.py` mechanically blocks them
+   straight from `evidence-bank.md`. For each employer, also ask if there are
+   real projects, metrics, tools, or responsibilities that didn't fit on the
+   base resume, and record them under `Off-resume evidence (swap-in pool)` (or
+   under that employer) with the same Claim / Ceiling / Do-not-write lines so
+   tailored variants can swap them in later. Then ask
    for: skills they list but have only light exposure to (`skills_only`),
    things postings in their field often ask for that they don't have
    (`off_surface`), employers or industries they won't apply to
-   (`excluded_companies`), and overreach phrases to block (`do_not_write`).
+   (`excluded_companies`), and regex rules to block (`do_not_write`).
    Update `config.json` with those, and remove any `_suggested_skills_only`
    entry once decided.
 5. **Verify.** Re-run `--check-setup`, then gate the base against itself:
@@ -282,17 +291,24 @@ with no honest evidence become coverage gaps. Never cover one with a
 stretched bullet.
 
 **Triage every gap before calling it one.** The requirement→evidence table
-is an index, not the whole bank. Search the bank's claims and verified
-skills for each candidate, then sort it into one of three bins:
-- **Placed:** a true line exists or can be re-pointed. A standard feature or
+is an index, not the whole bank. Search the bank's claims, swap-in pool, and
+verified skills for each requirement, check `off_surface` and `Open metric
+gaps`, then sort it into one of three bins:
+- **Placed:** a true line exists or can be re-pointed (including swapping in an
+  off-resume claim from the bank). A standard feature or
   usual companion of a verified skill (pivot tables when Excel is verified,
   pipeline reports when Salesforce is) counts as placed too. It's obvious,
   not a question.
-- **Ask:** the work is plausibly part of a project in the bank but isn't
-  recorded (did they own the budget on that program, or only track it?).
-  It goes to the user as a question in step 6. Never place it and never
-  concede it without asking.
-- **Gap:** nothing in the bank, and not plausibly unrecorded.
+- **Ask:** either (a) the work is plausibly part of a project in the bank
+  (did they own the budget on that program, or only track it?), OR (b) it is a
+  skill/tool/responsibility missing from the bank that is **not** already ruled
+  out in `off_surface` or `Open metric gaps` (so the candidate may simply not
+  have added it to their evidence bank yet). It goes to the user as a direct
+  question in step 6. Never place it and never silently write it off without
+  giving the user a chance to share real evidence for the bank.
+- **Gap:** confirmed absent (already in `off_surface` or `Open metric gaps`, or
+  clearly outside the candidate's career history—e.g. a clinical license or 10
+  years in an unrelated industry).
 
 An "or" alternative the candidate doesn't have is not a gap when they have
 another one on the list. "Tableau, Looker, or similar" is met by Tableau, so
@@ -357,8 +373,12 @@ nothing gets written to a file before the user approves. Format it as
   bank's verified skills (rules in `bullet-craft.md`). Anything outside it
   is a base-resume proposal.
 - **Coverage report.** List the posting's top requirements, mark which now
-  have a matching line, and give a one-line honest note on each gap. Asks
-  (step 5) come first, each as a question the user can answer in a line.
+  have a matching line, and surface every missing requirement honestly:
+  - **Asks / possible unrecorded evidence** come first, each as a short question
+    inviting the user to share the real fact (and its ceiling / how any metric
+    was measured) so it can be added to `evidence-bank.md`, or confirm they
+    don't have it.
+  - **Confirmed gaps** get a one-line honest note (never argued on the resume).
 
 Present real choices as labeled options (A/B/C) with a recommendation.
 Examples: which of two titles to use, or whether to drop a bullet or cut
@@ -368,9 +388,25 @@ the options in plain text and wait.
 Write the approved set as an exact spec, with the literal old and new
 strings, so it can be applied cleanly on "execute."
 
-**7. Wait for approval.** Fold in any amendments first. "Looks good, but —"
-is not approval of the unamended set. If an amendment conflicts with a
-rule below, push back once with the reason, then do what the user decides.
+**7. Wait for approval—and persist new evidence first.** Fold in any amendments
+and answers before touching the variant `.tex`. "Looks good, but —" is not
+approval of the unamended set. If an amendment conflicts with a rule below,
+push back once with the reason, then do what the user decides.
+- **User confirms real experience for an Ask or Gap:** check its attribution
+  ceiling, any quoted `"Do not write"` boundary, and how any figure was
+  measured, then **write the new claim or verified skill into
+  `evidence-bank.md` (and update `skills_only` / `tagline_parts` or remove from
+  `off_surface` in `config.json`) before running step 8**. That way the variant
+  traces to the bank, `check_variant.py` recognizes any new metric, and future
+  applications reuse it automatically. Ask if they also want it proposed for
+  `base_resume` later, or kept in the bank's swap-in pool.
+- **User confirms they do *not* have a recurring requirement:** file it as
+  `# gap: <keyword>` in `keywords.txt`, and add it to `off_surface` (or `Open
+  metric gaps` in `evidence-bank.md`) so future runs don't re-ask.
+- **User approves cutting or swapping out an entire base bullet** (e.g. to fit
+  `max_pages` or make room for a stronger evidence-bank claim): record any
+  metric unique to that omitted base bullet as `# drop: <metric>` in
+  `keywords.txt`.
 
 **8. Build, compile, gate.** Take `BASE`, `OUT` and `VARIANT` from the
 config's `base_resume`, `output_dir` and `variant_filename`:
@@ -384,7 +420,8 @@ cp "$BASE" "./$VARIANT"
 #                       requirements list
 # keywords.txt        = the posting keywords the approved set places, one per line;
 #                       a keyword left as a coverage gap goes in as "# gap: <keyword>",
-#                       an unanswered ask as "# ask: <keyword>" (step 5 triage)
+#                       an unanswered ask as "# ask: <keyword>" (step 5 triage),
+#                       a base metric omitted with an approved bullet cut as "# drop: <metric>"
 # add a lineage comment at the top of the .tex: base path, posting URL, date
 # apply the approved edits with Edit, one section at a time, then
 # apply each of the config's layout_notes (e.g. move the page-break marker
@@ -398,8 +435,11 @@ missing keyword, and that pressure is how a stretched bullet gets written.
 The script compiles twice (`hyperref` settles on the second pass), then
 gates: page count (and a WARN if page 1 splits a bullet); a one-line
 sub-heading; placed keywords present, gaps listed, open asks as a WARN;
-owner spellings; sentence shape and banlist; every base metric kept; scope
-rules from the config (`skills_only` terms out of bullets, nothing
+owner spellings; sentence shape and banlist; every retained base metric kept
+(FAIL if stripped or re-rounded in a kept bullet; WARN or `# drop:` PASS when
+an entire bullet is cut or swapped); scope
+rules from the config and quoted `Do not write` phrases in `evidence-bank.md`
+(`skills_only` terms out of bullets, nothing
 `off_surface`, no `do_not_write` or `custom_scope_fails` match, no
 `forbidden_sections`); the `pdftitle` metadata matching the visible role
 heading; no unescaped `%`; and the ATS text layer (ASCII-hyphen date ranges
