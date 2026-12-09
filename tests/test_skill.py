@@ -661,6 +661,69 @@ class TestGate(Base):
         self.assertIn("14to9weeks", fails)
         self.assertIn("20-month", fails)
 
+    def test_summary_years_claims_are_metrics(self):
+        # an inflated total, or a secondary skill given more years, is caught like any re-rounded figure
+        base = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"))
+        for old, new, lost in (
+            ("8 years of experience", "10 years of experience", "8years"),
+            ("including 5 years running Go and Python services on Kubernetes",
+             "including 8 years running Kubernetes", "5years"),
+        ):
+            with self.subTest(new):
+                var = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "v.tex"))
+                self.write_fresh_pdf(var, read(base).replace(old, new, 1))
+                r = self.gate(var, "--no-compile", "--base", base)
+                self.assertEqual(r.returncode, 1)
+                self.assertTrue(any("lost:" in l and lost in l for l in lines(r.stdout, "FAIL")), r.stdout[-1000:])
+        var = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "v.tex"))
+        self.write_fresh_pdf(var, read(base).replace("8 years of experience", "10 years of experience", 1))
+        r = self.gate(var, "--no-compile", "--base", base)
+        self.assertTrue(any("neither the base nor the evidence bank" in l and "10years" in l
+                            for l in lines(r.stdout, "WARN")), r.stdout[-1000:])
+
+    def test_skills_outside_base_and_bank_warn(self):
+        # re-ordering, relabeling, trimming a parenthetical and adding an honest qualifier are fine;
+        # a skill in neither the base nor the bank is not
+        base = self.copy(os.path.join(TEMPLATES, "Candidate_Name_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        bank_file = os.path.join(self.home, "evidence-bank.md")
+        write(bank_file, read(bank_file) + "\n- **Personal projects:** Rust (a CLI for log parsing)\n")
+        src = read(base)
+        src = src.replace("Languages & Go, Python, Java, SQL, Bash",
+                          "Programming & Python, Go, SQL, Rust (personal projects), Elixir")
+        src = src.replace("AWS (EKS, RDS, SQS, S3, Lambda)", "AWS (EKS, S3)")
+        var = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "Casey_resume.tex"))
+        self.write_fresh_pdf(var, src)
+        r = self.gate(var, "--no-compile", "--base", base)
+        warn = [l for l in lines(r.stdout, "WARN") if "neither the base nor evidence-bank.md" in l]
+        self.assertEqual(len(warn), 1, r.stdout[-1500:])
+        self.assertIn("['Elixir']", warn[0])
+        # the same skill with no bank entry is reported too
+        write(bank_file, read(bank_file).replace("Rust (a CLI for log parsing)", ""))
+        r = self.gate(var, "--no-compile", "--base", base)
+        self.assertTrue(any("['Rust', 'Elixir']" in l for l in lines(r.stdout, "WARN")), r.stdout[-1500:])
+
+    def test_skills_only_terms_allowed_in_an_itemized_skills_list(self):
+        # Jake-style layouts write the skills list as \item lines: those aren't bullets
+        base = self.stage_cached("jake_style.tex", os.path.join(self.tmp, "Lee_Park_Resume.tex"))
+        src = read(base).replace("\\section{Skills}\nHubSpot, Klaviyo, SQL, Meta Ads",
+                                 "\\section{Technical Skills}\n\\begin{itemize}\n"
+                                 "\\item \\textbf{Tools}{: HubSpot, Klaviyo, SQL, Meta Ads, Python (coursework)}\n"
+                                 "\\end{itemize}")
+        self.write_fresh_pdf(base, src)
+        run("init_profile.py", "--resume", base, home=self.home)
+        self.set_config(skills_only=["Python"])
+        r = self.gate(base, "--no-compile", "--base", base)
+        self.assertTrue(any("skills-only terms stay in the skills list" in l for l in lines(r.stdout, "PASS")),
+                        r.stdout[-1500:])
+        var = os.path.join(self.tmp, "v.tex")
+        shutil.copy(base[:-4] + ".pdf", var[:-4] + ".pdf")
+        self.write_fresh_pdf(var, src.replace("Rebuilt the welcome series in HubSpot",
+                                              "Rebuilt the welcome series in HubSpot and Python"))
+        r = self.gate(var, "--no-compile", "--base", base)
+        self.assertTrue(any("skills-only term(s)" in l and "Python" in l for l in lines(r.stdout, "FAIL")),
+                        r.stdout[-1500:])
+
     def test_pdftitle_must_match_heading(self):
         tex = self.stage_cached("Candidate_Name_Resume.tex", os.path.join(self.tmp, "v_title.tex"))
         self.write_fresh_pdf(tex, read(tex).replace("--- Senior Backend", "--- Staff Backend"))

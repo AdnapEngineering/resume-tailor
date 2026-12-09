@@ -106,7 +106,8 @@ a variable in it.
 The resume's weight rests on its concrete numbers, and a tailoring pass must
 not lose metrics from retained claims. `check_variant.py` extracts the
 figures from the base `.tex` (percentages, dollar amounts, counts like
-`4,000+`, team and unit sizes like `8-person`, durations) and fails a
+`4,000+`, team and unit sizes like `8-person` or `team of 4`, durations,
+and years claims like `8 years`) and fails a
 variant that drops or re-rounds a figure inside a kept bullet or summary. When
 an entire irrelevant base bullet is intentionally cut or swapped out for a
 better evidence-bank claim, omitting its figures triggers a WARN (or a clean
@@ -160,7 +161,9 @@ your field uses and the gate still finds it.
   entries recorded in the bank. Within that surface, re-order rows and items
   toward the posting, swap one item for another to hold the page, and
   relabel a row. A skill outside the surface goes to the user as a
-  base-resume change.
+  base-resume change. `check_variant.py` warns on any skills-section item
+  that appears in neither the base resume nor the evidence bank (an honest
+  qualifier like "(coursework)" is not counted as a skill).
 - Every row still has to fit its line. A row that starts wrapping costs page
   1 a line.
 - Keep each row's category honest: languages, tools, methods, licenses and

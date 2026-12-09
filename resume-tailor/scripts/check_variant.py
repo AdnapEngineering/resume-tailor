@@ -130,6 +130,8 @@ METRIC = re.compile(
     r"|(?:~?\d+-hour)"                                           # ~2-hour
     r"|(?:\d+-(?:day|week|month|year|quarter))"                   # 20-month schedule
     r"|(?:\d+(?:\.\d+)?\s+to\s+\d+(?:\.\d+)?\s+(?:days|weeks|months|years|hours|minutes|procedures|engineers|people|sites|teams))"  # 11 to 7 months
+    r"|(?:~?\d+\+?\s+(?:years?|yrs)\b)"                          # 8 years, 10+ years (a summary's years claim)
+    r"|(?:team\s+of\s+\d+)"                                     # (team of 4)
     r"|(?:\d+-team)"                                             # 6-team department
     r"|(?:sub-\d+-minute)"                                       # sub-30-minute
     r"|(?:\d+-(?:engineer|person|people|member|bed|store|site|seat|state|country)s?)"  # 10-person team
@@ -348,7 +350,8 @@ SUMMARY_HEAD = re.compile(
 
 LIST_SECTION = re.compile(
     r"\b(?:education|certifications?|licen[cs]es?|training|professional\s+development|awards?|honou?rs"
-    r"|publications?|patents?|presentations?|skills|languages|interests|affiliations?|memberships?|course(?:work|s))\b",
+    r"|publications?|patents?|presentations?|skills|proficienc(?:y|ies)|competenc(?:y|ies)|languages|interests"
+    r"|affiliations?|memberships?|course(?:work|s))\b",
     re.I)
 
 
@@ -375,6 +378,103 @@ def summary_of(body):
               r"|small|footnotesize|normalsize|selectfont|fontsize|color")
     text = re.sub(r"^(?:\s*\{|\s*\\(?:" + layout + r")\b(?:\{[^}]*\})*)+", "", m.group(1))
     return " ".join(text.split())
+
+
+SKILLS_HEAD = re.compile(r"\b(?:skills?|proficienc(?:y|ies)|competenc(?:y|ies)|technologies|tools)\b", re.I)
+# honest qualifiers bullet-craft.md asks for ("Rust (personal projects)"): not skills themselves
+SKILL_QUALIFIER = re.compile(
+    r"^(?:coursework|personal projects?|side projects?|conversational|basic|familiar|exposure|learning"
+    r"|in progress|working knowledge|fluent|native|beginner|intermediate|advanced)$", re.I)
+
+
+def skills_section(body):
+    """The text under every skills heading (Skills, Technical Proficiencies, Core
+    Competencies, Skills & Tools...), up to the next heading or column switch.
+    The first \\sectionhead is the role line, never a section."""
+    chunks = re.split(r"(\\(?:\w*section\*?|sectionhead)\{[^}]*\})", body)
+    out, role_seen = [], False
+    for i in range(1, len(chunks), 2):
+        if chunks[i].startswith("\\sectionhead") and not role_seen:
+            role_seen = True
+            continue
+        if SKILLS_HEAD.search(chunks[i]):
+            out.append(re.split(r"\\switchcolumn|\\end\{paracol\}", chunks[i + 1])[0])
+    return "\n".join(out)
+
+
+def drop_cmds(s, names):
+    """Remove each \\name and the {...} / [...] groups that follow it (brace-balanced)."""
+    out, i = [], 0
+    pat = re.compile(r"\\(?:" + "|".join(names) + r")\b\*?")
+    while True:
+        m = pat.search(s, i)
+        if not m:
+            out.append(s[i:])
+            return "".join(out)
+        out.append(s[i:m.start()])
+        j = m.end()
+        while True:
+            k = j
+            while k < len(s) and s[k] in " \t":
+                k += 1
+            if k >= len(s) or s[k] not in "{[":
+                break
+            opener, closer = s[k], "}" if s[k] == "{" else "]"
+            depth = 0
+            while k < len(s):
+                depth += (s[k] == opener) - (s[k] == closer)
+                k += 1
+                if depth == 0:
+                    break
+            j = k
+        i = j
+
+
+def skill_atoms(seg):
+    """Each skill named in a skills section: labels dropped, items split on commas
+    (outside parentheses), and each parenthetical split into its own skills, so
+    'AWS (EKS, S3)' gives AWS, EKS and S3."""
+    s = seg.replace("\\&", "\x00")
+    s = drop_cmds(s, ("begin", "end", "renewcommand", "fontsize", "vspace", "hspace", "setlength", "widthof"))
+    s = re.sub(r"\{\\bfseries[^{}]*\}|\\textbf\{[^{}]*\}", "\n", s)       # bold row labels
+    s = re.sub(r"\\[A-Za-z]+\*?\{[^{}]*\}\s*\{", "\n{", s)                  # \skillrow{Label}{items}
+    s = re.sub(r"\$\\(?:cdot|vert|bullet)\$|\\textbullet|·|\|", ",", s)
+    s = s.replace("\\\\", "\n")                                            # table row ends
+    s = re.sub(r"\\[A-Za-z]+\*?", " ", s)
+    s = re.sub(r"[{}$]", " ", s)
+    atoms = []
+    for row in s.split("\n"):
+        row = row.split("&", 1)[1] if "&" in row else row                  # table label cell
+        row = re.sub(r"^\s*[^,:()]{1,40}:", "", row)                       # "Languages: Go, Python"
+        items, depth, cur = [], 0, ""
+        for ch in row:
+            depth += (ch == "(") - (ch == ")")
+            if ch in ",;" and depth <= 0:
+                items.append(cur)
+                cur, depth = "", 0
+            else:
+                cur += ch
+        items.append(cur)
+        for it in items:
+            inner = re.findall(r"\(([^()]*)\)", it)
+            for a in [re.sub(r"\([^()]*\)", " ", it)] + [x for grp in inner for x in grp.split(",")]:
+                a = " ".join(a.replace("\x00", "&").split()).strip(" .,;:-")
+                if len(a) > 1 and re.search(r"[A-Za-z]", a) and not SKILL_QUALIFIER.match(a):
+                    atoms.append(a)
+    return list(dict.fromkeys(atoms))
+
+
+def tex_words(s):
+    """Lowercase words of a .tex or Markdown text, for finding a skill name in it."""
+    s = s.replace("\\&", "&").replace("\\%", "%")
+    s = re.sub(r"\\[A-Za-z]+\*?", " ", s)
+    s = re.sub(r"[{}$*_`]", " ", s)
+    return " ".join(s.split()).lower()
+
+
+def mentions(text, phrase):
+    rx = r"(?<![a-z0-9])" + r"\s+".join(re.escape(w) for w in phrase.lower().split()) + r"(?![a-z0-9])"
+    return re.search(rx, text) is not None
 
 
 def plain(s):
@@ -802,7 +902,8 @@ def main():
         not_run.append("skills-only terms in the summary (no \\sectionhead block or Summary/Profile section)")
     flat_body = " ".join(plain(body).split())
     if skills_only_re:
-        so = sorted({m.group(0) for t in items + [summary] for m in skills_only_re.finditer(plain(t))})
+        # shape_items: experience bullets only, never a skills list written as \\item lines
+        so = sorted({m.group(0) for t in shape_items + [summary] for m in skills_only_re.finditer(plain(t))})
         record(
             "PASS" if not so else "FAIL",
             "scope",
@@ -814,11 +915,28 @@ def main():
         off = sorted({m.group(0) for m in off_surface_re.finditer(flat_body)})
         if off:
             record("FAIL", "scope", f"not in your verified skills (off_surface in config.json): {off}")
+    bank_pos_text, bank_dnw = parse_evidence_bank(bank_path())
+
+    # ---- skills section stays inside the verified surface (bullet-craft.md, "The skills section") ----
+    # off_surface catches the skills already ruled out; this catches the ones nobody recorded.
+    if base_path and os.path.exists(base_path) and not is_base:
+        v_skills = skills_section(body)
+        if not v_skills.strip():
+            not_run.append("skills outside the base and evidence bank (no Skills / Proficiencies heading)")
+        else:
+            known = [tex_words(body_of(open(base_path, encoding="utf-8").read())), tex_words(bank_pos_text)]
+            unknown = [a for a in skill_atoms(v_skills) if not any(mentions(t, a) for t in known if t)]
+            if unknown:
+                record(
+                    "WARN",
+                    "evidence",
+                    "skill(s) in neither the base nor evidence-bank.md (confirm with the user, then add "
+                    f"them to the bank's skills, or cut them): {unknown}",
+                )
     for rx, why in do_not_write:
         dm = re.search(rx, flat_body, re.I)
         if dm:
             record("FAIL", "scope", f"'{dm.group(0)}': {why}")
-    bank_pos_text, bank_dnw = parse_evidence_bank(bank_path())
     for phrase in bank_dnw:
         lead = r"\b" if phrase[0].isalnum() else ""
         tail = r"\b" if phrase[-1].isalnum() else ""

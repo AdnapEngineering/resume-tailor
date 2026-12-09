@@ -27,6 +27,6 @@ Methodology MEDDICC, Challenger, value selling, account planning
 [PASS] ats: 10/10 JD keywords extract; declared gaps (not placed): ['NetSuite']
 [WARN] ats: open asks (possibly real, unrecorded; resolve before sending): ['deals over $100K ACV']
 [PASS] shape: banlist clean
-[PASS] evidence: 11/11 base metrics present
+[PASS] evidence: 13/13 base metrics present
 
 RESULT: PASS
