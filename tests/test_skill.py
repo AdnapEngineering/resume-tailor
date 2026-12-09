@@ -123,6 +123,7 @@ class TestSkillFile(unittest.TestCase):
             os.path.join(ROOT, "HOW_TO_CUSTOMIZE.md"),
             os.path.join(ROOT, "examples", "README.md"),
             os.path.join(ROOT, "resume-tailor", "SKILL.md"),
+            os.path.join(ROOT, "resume-tailor", "references", "first-run.md"),
         )
         for doc in docs:
             src = re.sub(r"```.*?```", "", read(doc), flags=re.S)
