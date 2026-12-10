@@ -14,6 +14,30 @@ It works for any career: software, nursing, sales, finance, marketing, operation
 
 **Works with Antigravity (`agy`), Claude Code, and Codex.** It uses the shared `SKILL.md` skill format, ships with workspace discovery (`.agents/` and `.claude/`) so it loads automatically when you open this repo, and all the checking is plain Python scripts with no tie to any one agent. If you run it in any of the three and something behaves differently, please open an issue.
 
+## Which app to use
+
+| Where you run it | Works? | What to know |
+|---|---|---|
+| **Claude Code, Codex (CLI or the Codex app), or Antigravity on your computer** | Fully | Install the tools once with [`setup.sh` / `setup.ps1`](#prerequisites). |
+| **The Claude app** (claude.ai, desktop or mobile) with the skill uploaded | Yes, with two extra steps | Its files don't last between chats, so your profile travels as a zip you keep. If its sandbox has no LaTeX, you compile the PDF in Overleaf (free) and upload it back. See [Use it in the Claude app](#use-it-in-the-claude-app-no-terminal). Not yet tested end to end: please open an issue with what you see. |
+| **The Gemini app** | Not yet | Its skills can't reach the internet from scripts, and it likely has no LaTeX to build the PDF. |
+
+## Use it in the Claude app (no terminal)
+
+1. **Get the skill.** Download `resume-tailor.zip` from the [latest release](https://github.com/AdnapEngineering/resume-tailor/releases/latest).
+2. **Add it to Claude.** In Claude's settings, turn on code execution (file creation), then upload the zip under **Skills**. Custom skills need a paid plan (Pro, Max, Team or Enterprise).
+3. **Set up, once.** Start a chat, attach your resume (Word, PDF or text) and say:
+   > *"Set up resume-tailor for me."*
+
+   Claude reads your resume, rebuilds it as a LaTeX file, and interviews you one employer at a time about what was yours and how each number was measured. At each step it gives you a file called **`resume-tailor-profile.zip`**: download it and keep the newest one. You can stop partway and pick up in a new chat.
+4. **Tailor.** In a new chat, attach `resume-tailor-profile.zip` and paste a job posting link or its text:
+   > *"Tailor my resume for this posting: https://..."*
+
+   It proposes each change as before → after sentences and waits for your OK before writing anything. You get the tailored PDF and an updated profile zip back.
+5. **If Claude says it can't build the PDF here** (no LaTeX in its sandbox), it gives you a `.tex` file instead. Open [overleaf.com](https://www.overleaf.com) (free account), choose **New Project → Upload Project**, pick the `.tex`, then **Recompile → Download PDF**, and upload that PDF back to the chat. Claude finishes the checks that read the PDF.
+
+**Tip:** in a Claude Project, keep the newest profile zip in the Project's files so it's easy to find for each new chat.
+
 ## Why This Skill Exists
 
 Most AI resume tailoring fails in four predictable ways:
@@ -32,6 +56,13 @@ Most AI resume tailoring fails in four predictable ways:
 ---
 
 ## Prerequisites
+
+**Quickest: run the setup script** from the repo folder. It asks before each install, installs only what's missing, and ends with the skill's own setup check:
+```bash
+sh setup.sh                                          # macOS, Linux, WSL (TinyTeX + Poppler)
+powershell -ExecutionPolicy Bypass -File setup.ps1   # Windows (winget: MiKTeX + Poppler)
+```
+Add `--dry-run` (`-DryRun` on Windows) to see what it would do first. Or install by hand:
 
 - **Python 3.10+** (standard library only; no third-party Python packages required)
 - **LaTeX (`pdflatex`)** and **Poppler utilities (`pdfinfo`, `pdftotext`)**.
@@ -139,7 +170,9 @@ Everything personal lives in a **profile folder** outside the skill folder:
 └── recent-applications.md      # the applications you've sent
 ```
 
-So you can fork the repo, `git pull` updates, or open pull requests without ever committing your career history. Your resumes stay in `~/Documents/resumes/` (or `.resume-tailor/resumes/` in workspace-sandboxed `--local` mode, or wherever `output_dir` points).
+So you can fork the repo, `git pull` updates, or open pull requests without ever committing your career history.
+
+**Moving your profile** (to another computer, or between chats in an app whose files don't last): `python3 resume-tailor/scripts/profile_bundle.py export` packs the three files, your base resume and the text of your earlier tailored versions into `resume-tailor-profile.zip`, and `profile_bundle.py import resume-tailor-profile.zip` unpacks it somewhere new. Your resumes stay in `~/Documents/resumes/` (or `.resume-tailor/resumes/` in workspace-sandboxed `--local` mode, or wherever `output_dir` points).
 
 ---
 
@@ -147,7 +180,7 @@ So you can fork the repo, `git pull` updates, or open pull requests without ever
 
 - **The job posting** you give it is fetched from its URL (or you paste the text).
 - **The application form** is read from the job board's public API (Greenhouse, Lever, Ashby) by `check_application.py`. Nothing is submitted, and no personal data is sent.
-- **Your resume, evidence bank and config** stay in local files. What your agent itself sends to its model provider (Google for Antigravity, Anthropic for Claude Code, OpenAI for Codex) follows that agent's own terms, as with any file it reads.
+- **Your resume, evidence bank and config** stay in local files. In a chat app (the Claude app), they're uploaded into that app's sandbox for the chat, and the profile zip you download is your only lasting copy. What your agent itself sends to its model provider (Google for Antigravity, Anthropic for Claude Code, OpenAI for Codex) follows that agent's own terms, as with any file it reads.
 
 The skill also refuses to invent: every line on a tailored resume has to trace to your evidence bank, and requirements you don't meet are reported as gaps, never written in.
 
@@ -178,6 +211,10 @@ It checks:
 | **`evidence`** | Hard FAIL / WARN | Every figure in retained base bullets/summary survives unrounded in the variant (`FAIL` if stripped or mutated; `WARN` or `# drop:` `PASS` when an entire base bullet is cut/swapped); any new figure not in the base or positive claims in your evidence bank triggers a WARN. |
 | **`layout`** | WARN | In a LaTeX layout other than the bundled template, lists the checks that couldn't run (the two marked *template layout* above) so nothing passes silently. |
 
+Every run ends with a `SUMMARY:` line that says the same thing in everyday words ("1 required check failed (sentence style): fix before sending"), which is what your agent reports first.
+
+**No LaTeX where you're running it?** `--source-only` runs every check that reads the `.tex` (keywords against its text) and lists the PDF checks as not run; the result reads `PASS (source only)`. Compile the `.tex` anywhere (Overleaf works), save the PDF next to it, and rerun with `--no-compile` for the rest.
+
 A WARN you've reviewed on your base and that comes from your layout itself (say, a tagline set as pills the `no-wrap` check can't isolate) can be listed under `accepted_warnings` in `config.json` with its reason. It then prints as `[ACCEPTED]`, so the base gates clean and any new WARN stands out.
 
 ---
@@ -187,9 +224,11 @@ A WARN you've reviewed on your base and that comes from your layout itself (say,
 ```text
 resume-tailor/
 ├── README.md                          # Overview, prerequisites, and quickstart
+├── setup.sh / setup.ps1               # One-step tool install (LaTeX + Poppler) and setup check
 ├── HOW_TO_CUSTOMIZE.md                # Setting up your profile, with examples per career
 ├── LICENSE                            # MIT License
 ├── .agents/                           # Workspace skill discovery for Antigravity (agy) and Codex
+├── .github/workflows/                 # Tests on every PR; release.yml attaches resume-tailor.zip to each v* tag
 ├── .claude/                           # Workspace skill discovery for Claude Code
 ├── docs/templates/                    # Page-1 screenshots of the bundled templates
 ├── examples/                          # A full worked run: base resume, posting, proposal, tailored PDF, gate output
@@ -211,7 +250,8 @@ resume-tailor/
     └── scripts/
         ├── init_profile.py            # Drafts your profile from any resume (.tex, .docx, .pdf, .md, .txt)
         ├── check_variant.py           # Mechanical compiler + ATS/scope/metric/shape verification gate
-        └── check_application.py       # Reads the application form: cover letter field, written questions
+        ├── check_application.py       # Reads the application form: cover letter field, written questions
+        └── profile_bundle.py          # Packs / unpacks your profile as one zip (chat apps, new computers)
 ```
 
 ---

@@ -8,7 +8,7 @@ repo stays safe to share and to `git pull`.
 
 Usage:
   check_variant.py [VARIANT.tex] [--base BASE.tex] [--keywords KW.txt]
-                   [--config CONFIG.json] [--no-compile]
+                   [--config CONFIG.json] [--no-compile | --source-only]
                    [--max-pages N] [--check-setup]
 
   --base         canonical base .tex (defaults to base_resume in config.json)
@@ -21,12 +21,18 @@ Usage:
                  metric intentionally omitted with an approved bullet cut, and the
                  report lists each
   --config       path to config.json (default: <profile>/config.json)
-  --no-compile   skip pdflatex (use the existing PDF next to the .tex)
+  --no-compile   skip pdflatex (use the existing PDF next to the .tex, e.g. one compiled
+                 in Overleaf and saved as <name>.pdf beside the .tex)
+  --source-only  no LaTeX in this session: run only the checks that read the .tex
+                 (wording, scope, metrics, spelling; keywords against the .tex text) and
+                 list the PDF checks as NOT CHECKED. Compile elsewhere, put the PDF next
+                 to the .tex, and rerun with --no-compile for the full gate
   --max-pages    maximum allowed PDF page count (overrides config.json max_pages)
   --check-setup  verify system tools (pdflatex, pdfinfo, pdftotext), config.json,
                  base_resume, and how much of evidence-bank.md is still TODO
 
-Exit code 0 = all hard gates pass, 1 = at least one FAIL. WARN lines are for
+Exit code 0 = all hard gates pass, 1 = at least one FAIL (a --source-only pass says
+"PASS (source only)": the PDF checks are still to run). WARN lines are for
 judgment and don't fail the run. A WARN matching an accepted_warnings entry in
 config.json prints as ACCEPTED, with the reason recorded there.
 """
@@ -255,8 +261,9 @@ def check_setup(cfg):
         record(
             "PASS" if found else "FAIL",
             "setup",
-            f"{tool}: {found}" if found else f"{tool} not found on PATH (see README Prerequisites: "
-                                             "TinyTeX is the lightest TeX install; pdfinfo/pdftotext come with poppler)",
+            f"{tool}: {found}" if found else f"{tool} not found on PATH (run setup.sh / setup.ps1 from the repo, "
+                                             "or see README Prerequisites; with no way to install here, gate with "
+                                             "--source-only and compile in Overleaf)",
         )
 
     base = os.path.expanduser(cfg.get("base_resume") or "")
@@ -280,7 +287,7 @@ def check_setup(cfg):
     else:
         record("FAIL", "setup", f"no evidence bank at {bank}; {fix}")
 
-    return report()
+    return report("tailoring")
 
 
 def strip_comments(tex):
@@ -603,8 +610,102 @@ def unescaped_percent_after_figure(line):
     return bool(m) and re.search(r"\d\s?$", line[:m.start()]) is not None
 
 
+def source_text(tex):
+    """The words of a .tex body with the LaTeX markup taken out, for checks run without a PDF."""
+    s = strip_comments(tex).replace("\\\\", " ")
+    for esc, ch in (("\\%", "%"), ("\\&", "&"), ("\\$", "$"), ("\\#", "#"), ("\\_", "_")):
+        s = s.replace(esc, ch)
+    s = re.sub(r"\$\\[a-zA-Z]+\$", " ", s)  # $\vert$, $\cdot$ separators
+    s = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?", " ", s)  # command names; their {arguments} stay
+    return " ".join(re.sub(r"[{}~]", " ", s).split())
+
+
 def run(cmd, cwd):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def pdf_checks(a, d, name, pdf, tex_path, max_pages, body):
+    """Compile (unless --no-compile), then the checks that read the PDF: pages, page-1 break,
+    and the text layer an ATS imports. Returns (text, lines), or None after a fatal FAIL."""
+    # ---- compile ----
+    if not a.no_compile:
+        for _ in range(2):
+            r = run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", name], d)
+        if r.returncode != 0:
+            tail = "\n".join(r.stdout.splitlines()[-15:])
+            record("FAIL", "render", f"pdflatex failed:\n{tail}")
+            return None
+        warns = re.findall(r"Overfull \\hbox.*", r.stdout)
+        if warns:
+            record("WARN", "render", f"{len(warns)} overfull hbox(es): {warns[0]}")
+        for ext in (".aux", ".log", ".out"):  # keep the folder to .tex + .pdf
+            aux = os.path.join(d, name[:-4] + ext)
+            if os.path.exists(aux):
+                os.remove(aux)
+
+    if not os.path.exists(pdf):
+        record("FAIL", "render", f"no PDF at {pdf}")
+        return None
+    if a.no_compile and os.path.getmtime(tex_path) > os.path.getmtime(pdf):
+        record(
+            "WARN",
+            "render",
+            "the PDF is older than the .tex, so these results describe "
+            "the old version; rerun without --no-compile",
+        )
+
+    # ---- pages ----
+    info = run(["pdfinfo", pdf], d).stdout
+    pages = int(re.search(r"Pages:\s+(\d+)", info).group(1))
+    record(
+        "PASS" if pages <= max_pages else "FAIL",
+        "render",
+        f"{pages} page(s) (limit {max_pages})",
+    )
+    if pages >= 2:
+        p2 = run(["pdftotext", "-layout", "-f", "2", "-l", "2", pdf, "-"], d).stdout.splitlines()
+        hdr = next((i for i, l in enumerate(p2) if re.search(r"Page\s+2(?:\s+of\s+\d+)?\s*$", l)), -1)
+        body_p2 = [l.strip() for l in p2[hdr + 1 :] if l.strip()]
+        if hdr >= 0 and body_p2 and ("@" in body_p2[0] or re.search(r"linkedin\.com|\b\d{3}[-.]\d{3,4}\b", body_p2[0], re.I)):
+            body_p2 = body_p2[1:]
+        first = body_p2[0] if body_p2 else ""
+        left = re.split(r"\s{3,}", first)[0]  # a right-aligned location or date sits after a wide gap
+        role_header = any(DATE_RANGE.search(l) for l in body_p2[:2])  # employer/title line with dates
+        if (first.startswith("•") or "|" in first or first.isupper() or left.isupper() or role_header
+                or HEADINGS.match(first)):
+            record("PASS", "render", "page 1 ends on a whole bullet")
+        else:
+            record(
+                "WARN",
+                "render",
+                f"page 2 may open mid-bullet (check page 1 ends on a whole bullet): '{first[:60]}'",
+            )
+
+    text = run(["pdftotext", "-layout", pdf, "-"], d).stdout
+    lines = text.splitlines()
+
+    # ---- text layer: what an ATS import actually reads ----
+    dash_dates = [" ".join(l.split()) for l in lines if ASCII_DATES.search(l)]
+    record(
+        "PASS" if not dash_dates else "FAIL",
+        "ats",
+        "date ranges use ASCII hyphens"
+        if not dash_dates
+        else f"date range with a Unicode dash (write the \\roleline date with a single '-'): {dash_dates[:3]}",
+    )
+    garbled = len(re.findall(r"\(cid:\d+\)|\ufffd", text))
+    record(
+        "PASS" if not garbled else "FAIL",
+        "ats",
+        "no garbled glyphs in text layer"
+        if not garbled
+        else f"{garbled} (cid:N)/U+FFFD glyph(s): a font lacks a Unicode map, an ATS reads garbage",
+    )
+    flat_text = " ".join(text.split()).lower()
+    for url in re.findall(r"\\href\{mailto:([^}]*)\}", body):
+        if url.lower() not in flat_text:
+            record("FAIL", "ats", f"email {url.lower()} is only in a link, not printed text")
+    return text, lines
 
 
 def main():
@@ -613,10 +714,14 @@ def main():
     ap.add_argument("--base")
     ap.add_argument("--keywords")
     ap.add_argument("--config")
-    ap.add_argument("--no-compile", action="store_true")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--no-compile", action="store_true")
+    mode.add_argument("--source-only", action="store_true")
     ap.add_argument("--max-pages", type=int)
     ap.add_argument("--check-setup", action="store_true")
     a = ap.parse_args()
+    global SOURCE_ONLY
+    SOURCE_ONLY = a.source_only
 
     cfg = load_config(a.config)
     set_accepted(cfg)
@@ -677,128 +782,58 @@ def main():
         else "unescaped % (write \\%): " + "; ".join(f"line {n}: {t[:60]}" for n, t in bare[:3]),
     )
 
-    # ---- compile ----
-    if not a.no_compile:
-        for _ in range(2):
-            r = run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", name], d)
-        if r.returncode != 0:
-            tail = "\n".join(r.stdout.splitlines()[-15:])
-            record("FAIL", "render", f"pdflatex failed:\n{tail}")
+    if a.source_only:
+        text, lines = "", []
+    else:
+        got = pdf_checks(a, d, name, pdf, tex_path, max_pages, body)
+        if got is None:
             return report()
-        warns = re.findall(r"Overfull \\hbox.*", r.stdout)
-        if warns:
-            record("WARN", "render", f"{len(warns)} overfull hbox(es): {warns[0]}")
-        for ext in (".aux", ".log", ".out"):  # keep the folder to .tex + .pdf
-            aux = os.path.join(d, name[:-4] + ext)
-            if os.path.exists(aux):
-                os.remove(aux)
-
-    if not os.path.exists(pdf):
-        record("FAIL", "render", f"no PDF at {pdf}")
-        return report()
-    if a.no_compile and os.path.getmtime(tex_path) > os.path.getmtime(pdf):
-        record(
-            "WARN",
-            "render",
-            "the PDF is older than the .tex, so these results describe "
-            "the old version; rerun without --no-compile",
-        )
-
-    # ---- pages ----
-    info = run(["pdfinfo", pdf], d).stdout
-    pages = int(re.search(r"Pages:\s+(\d+)", info).group(1))
-    record(
-        "PASS" if pages <= max_pages else "FAIL",
-        "render",
-        f"{pages} page(s) (limit {max_pages})",
-    )
-    if pages >= 2:
-        p2 = run(["pdftotext", "-layout", "-f", "2", "-l", "2", pdf, "-"], d).stdout.splitlines()
-        hdr = next((i for i, l in enumerate(p2) if re.search(r"Page\s+2(?:\s+of\s+\d+)?\s*$", l)), -1)
-        body_p2 = [l.strip() for l in p2[hdr + 1 :] if l.strip()]
-        if hdr >= 0 and body_p2 and ("@" in body_p2[0] or re.search(r"linkedin\.com|\b\d{3}[-.]\d{3,4}\b", body_p2[0], re.I)):
-            body_p2 = body_p2[1:]
-        first = body_p2[0] if body_p2 else ""
-        left = re.split(r"\s{3,}", first)[0]  # a right-aligned location or date sits after a wide gap
-        role_header = any(DATE_RANGE.search(l) for l in body_p2[:2])  # employer/title line with dates
-        if (first.startswith("•") or "|" in first or first.isupper() or left.isupper() or role_header
-                or HEADINGS.match(first)):
-            record("PASS", "render", "page 1 ends on a whole bullet")
-        else:
-            record(
-                "WARN",
-                "render",
-                f"page 2 may open mid-bullet (check page 1 ends on a whole bullet): '{first[:60]}'",
-            )
-
-    text = run(["pdftotext", "-layout", pdf, "-"], d).stdout
-    lines = text.splitlines()
-
-    # ---- text layer: what an ATS import actually reads ----
-    dash_dates = [" ".join(l.split()) for l in lines if ASCII_DATES.search(l)]
-    record(
-        "PASS" if not dash_dates else "FAIL",
-        "ats",
-        "date ranges use ASCII hyphens"
-        if not dash_dates
-        else f"date range with a Unicode dash (write the \\roleline date with a single '-'): {dash_dates[:3]}",
-    )
-    garbled = len(re.findall(r"\(cid:\d+\)|\ufffd", text))
-    record(
-        "PASS" if not garbled else "FAIL",
-        "ats",
-        "no garbled glyphs in text layer"
-        if not garbled
-        else f"{garbled} (cid:N)/U+FFFD glyph(s): a font lacks a Unicode map, an ATS reads garbage",
-    )
-    flat_text = " ".join(text.split()).lower()
-    for url in re.findall(r"\\href\{mailto:([^}]*)\}", body):
-        if url.lower() not in flat_text:
-            record("FAIL", "ats", f"email {url.lower()} is only in a link, not printed text")
+        text, lines = got
 
     # ---- sub-heading under \sectionhead ----
     tag_raw = ""
     m = re.search(r"\\sectionhead\{([^}]*)\}", body)
     if m:
         role = plain(m.group(1)).replace("\\&", "&").strip()
+        tm = re.search(
+            r"\\sectionhead\{" + re.escape(m.group(1)) + r"\}(.*?)(?:\\sectionhead\{|\n\s*\n)",
+            body,
+            re.S,
+        )
+        tag = ""
+        if tm:
+            bf = re.search(r"\\bfseries\s+(.*?)\}\\par", tm.group(1), re.S)
+            if bf:
+                tag = " ".join(plain(bf.group(1)).split())
+                tag_raw = bf.group(1)
         # case-insensitive: a layout may set the role in capitals (\\MakeUppercase)
         idx = next((i for i, l in enumerate(lines) if role and role.lower() in l.lower()), None)
-        if idx is None:
+        if a.source_only:
+            pass  # the one-line check reads the PDF: listed under NOT CHECKED below
+        elif idx is None:
             record(
                 "WARN",
                 "render",
                 f"couldn't find role line '{role}' in extracted text; check the sub-heading by eye",
             )
-        else:
-            tm = re.search(
-                r"\\sectionhead\{" + re.escape(m.group(1)) + r"\}(.*?)(?:\\sectionhead\{|\n\s*\n)",
-                body,
-                re.S,
+        elif not tag:
+            record(
+                "WARN",
+                "no-wrap",
+                "couldn't isolate the tagline in the .tex; check the sub-heading by eye",
             )
-            tag = ""
-            if tm:
-                bf = re.search(r"\\bfseries\s+(.*?)\}\\par", tm.group(1), re.S)
-                if bf:
-                    tag = " ".join(plain(bf.group(1)).split())
-                    tag_raw = bf.group(1)
-            if not tag:
-                record(
-                    "WARN",
-                    "no-wrap",
-                    "couldn't isolate the tagline in the .tex; check the sub-heading by eye",
-                )
+        else:
+            key = lambda t: re.sub(r"[^a-z0-9]", "", re.sub(r"\\[a-zA-Z]+", " ", t).lower())
+            after = [" ".join(l.split()) for l in lines[idx + 1 : idx + 6] if l.strip()]
+            whole = next((l for l in after if key(l) == key(tag)), None)
+            if whole:
+                record("PASS", "no-wrap", "sub-heading renders as 1 line")
             else:
-                key = lambda t: re.sub(r"[^a-z0-9]", "", re.sub(r"\\[a-zA-Z]+", " ", t).lower())
-                after = [" ".join(l.split()) for l in lines[idx + 1 : idx + 6] if l.strip()]
-                whole = next((l for l in after if key(l) == key(tag)), None)
-                if whole:
-                    record("PASS", "no-wrap", "sub-heading renders as 1 line")
-                else:
-                    record(
-                        "FAIL",
-                        "no-wrap",
-                        f"sub-heading wraps (must be 1 line): {after[:3]}",
-                    )
+                record(
+                    "FAIL",
+                    "no-wrap",
+                    f"sub-heading wraps (must be 1 line): {after[:3]}",
+                )
     else:
         not_run.append("one-line sub-heading (no \\sectionhead{})")
 
@@ -849,7 +884,11 @@ def main():
 
     # ---- sections cut from the base (config forbidden_sections) ----
     for sec in cfg.get("forbidden_sections") or []:
-        if any(re.match(rf"^\s*{re.escape(sec)}\s*$", l, re.I) for l in lines):
+        if a.source_only:
+            present = re.search(r"\{\s*" + re.escape(sec) + r"\s*\}", strip_comments(body), re.I)
+        else:
+            present = any(re.match(rf"^\s*{re.escape(sec)}\s*$", l, re.I) for l in lines)
+        if present:
             record("FAIL", "scope", f"'{sec}' section present (listed in forbidden_sections)")
 
     # ---- keywords ----
@@ -859,11 +898,14 @@ def main():
         # main-column line that wraps has the sidebar's text between its halves.
         # pdftotext's reading order keeps each column whole: a keyword counts if it
         # extracts in either.
-        reading = run(["pdftotext", pdf, "-"], d).stdout
-        # Match without hyphens: a line break at a compound's own hyphen extracts as
-        # "exactly-\nonce" in one mode and "exactlyonce" in the other.
-        flats = [" ".join(re.sub(r"-\s*\n\s*", "", t).split()).lower().replace("-", "")
-                 for t in (text, reading)]
+        if a.source_only:
+            flats = [source_text(body).lower().replace("-", "")]
+        else:
+            reading = run(["pdftotext", pdf, "-"], d).stdout
+            # Match without hyphens: a line break at a compound's own hyphen extracts as
+            # "exactly-\nonce" in one mode and "exactlyonce" in the other.
+            flats = [" ".join(re.sub(r"-\s*\n\s*", "", t).split()).lower().replace("-", "")
+                     for t in (text, reading)]
         raw = [k.strip() for k in open(a.keywords, encoding="utf-8") if k.strip()]
         kws = [k for k in raw if not k.startswith("#")]
         gaps = [k.split(":", 1)[1].strip() for k in raw if re.match(r"#\s*gap:", k, re.I)]
@@ -879,7 +921,8 @@ def main():
         record(
             "PASS" if not missing else "FAIL",
             "ats",
-            f"{len(kws) - len(missing)}/{len(kws)} JD keywords extract"
+            f"{len(kws) - len(missing)}/{len(kws)} JD keywords "
+            + ("appear in the .tex text (the PDF check runs with the PDF)" if a.source_only else "extract")
             + (f"; missing: {missing}" if missing else "")
             + (f"; declared gaps (not placed): {gaps}" if gaps else ""),
         )
@@ -1062,22 +1105,55 @@ def main():
 
     if not_run:
         record("WARN", "layout", "NOT CHECKED in this layout (check by eye): " + "; ".join(not_run))
-
-    print("\n--- extracted header (eyeball the centered blocks) ---")
-    print("\n".join(lines[:14]))
+    if a.source_only:
+        record("WARN", "render", "NOT CHECKED without a PDF (--source-only): page count, page 1 ending on a "
+                                 "whole bullet, the ATS text layer (dashes, garbled glyphs, printed email), "
+                                 "the one-line sub-heading. Compile the .tex (Overleaf works), save the PDF "
+                                 f"as {name[:-4]}.pdf next to it, and rerun with --no-compile")
+    else:
+        print("\n--- extracted header (eyeball the centered blocks) ---")
+        print("\n".join(lines[:14]))
     return report()
 
 
-def report():
+# Each gate in everyday words, for the SUMMARY line a non-technical user reads first.
+GATE_WORDS = {
+    "setup": "setup", "render": "PDF build and page fit", "no-wrap": "headline fits on one line",
+    "metadata": "PDF title", "ats": "applicant-tracking readability", "shape": "sentence style",
+    "scope": "claims within your recorded scope", "evidence": "numbers and skills match your record",
+    "spelling": "name spellings", "tagline": "headline wording", "layout": "checks this layout can't run",
+}
+SOURCE_ONLY = False
+
+
+def summary_line(counted, before="sending"):
+    """One plain sentence: what failed, what to look at, in GATE_WORDS terms."""
+    def names(level):
+        return ", ".join(dict.fromkeys(GATE_WORDS.get(g, g) for lv, g, _ in counted if lv == level))
+    fails = sum(1 for lv, _, _ in counted if lv == "FAIL")
+    warns = sum(1 for lv, _, _ in counted if lv == "WARN")
+    if fails:
+        out = f"{fails} required check(s) failed ({names('FAIL')}): fix before {before}"
+    else:
+        out = "all required checks passed" + (" on the .tex; the PDF checks are still to run" if SOURCE_ONLY else "")
+    if warns:
+        out += f"; {warns} thing(s) to look at ({names('WARN')})"
+    return "SUMMARY: " + out + "."
+
+
+def report(before="sending"):
     print("\n--- gates ---")
+    counted = []
     for level, gate, msg in results:
         why = next((r for rx, r in accepted if level == "WARN" and re.search(rx, f"{gate}: {msg}")), None)
         if why:
             print(f"[ACCEPTED] {gate}: {msg} (accepted_warnings: {why})")
         else:
             print(f"[{level}] {gate}: {msg}")
+            counted.append((level, gate, msg))
     failed = any(l == "FAIL" for l, _, _ in results)
-    print("\nRESULT:", "FAIL" if failed else "PASS")
+    print("\nRESULT:", "FAIL" if failed else ("PASS (source only)" if SOURCE_ONLY else "PASS"))
+    print(summary_line(counted, before))
     return 1 if failed else 0
 
 

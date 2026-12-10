@@ -67,6 +67,9 @@ is the directory containing this `SKILL.md`, e.g. `resume-tailor/`):
   `--check-setup`.
 - [`scripts/check_application.py`](./scripts/check_application.py): reads the posting's application form
   (cover letter field, written questions) for step 10.
+- [`scripts/profile_bundle.py`](./scripts/profile_bundle.py): packs the profile, base resume and
+  earlier versions into one zip (`export`) and unpacks it (`import`), for a
+  session whose files don't last (see "A chat app" below).
 
 **Resume files** live under `output_dir` from the config (default
 `~/Documents/resumes/`, or `<repo>/.resume-tailor/resumes/` with `--local`):
@@ -89,6 +92,31 @@ How you reach them depends on the session:
 - **Not linked:** fall back to a `.tex` attached to the request, then to
   the project-file snapshot, which can lag the base. Build in the working
   directory and send the files. The handoff has to say the base may be stale.
+- **A chat app (the Claude app with this skill uploaded, or similar):** the
+  sandbox's files vanish when the chat ends, so the profile travels as a zip
+  the user keeps and attaches at the start of each chat
+  (`resume-tailor-profile.zip`). If it sits in a Project's files but you
+  can't open it from the sandbox, ask the user to attach it to the chat.
+  - **Start:** if there's no profile, ask for the bundle before anything
+    else. With one, run `python3 <skill>/scripts/profile_bundle.py import
+    <zip> --out-dir <working dir>/resumes` and carry on. Without one, this is
+    a first run.
+  - **Hand back the bundle** whenever the profile changes: at each first-run
+    checkpoint the user approves, after new evidence is recorded (step 7),
+    and after a variant is delivered. Run `profile_bundle.py export --out
+    <file>` into the folder the app offers for download, attach it, and say
+    in one line to replace the old copy. If the chat may end before the next
+    checkpoint (a long interview), hand it back early.
+  - **No LaTeX in the sandbox:** run `--check-setup` first. If `pdflatex`,
+    `pdfinfo` or `pdftotext` is missing and can't be installed here, gate
+    with `--source-only` (step 8), then hand over the `.tex` with these
+    steps: open overleaf.com (free account), New Project, Upload Project,
+    pick the `.tex` (plus any `.cls` beside the base), Recompile, Download
+    PDF, and upload that PDF here. Save it next to the `.tex` as
+    `<name>.pdf` and rerun the gate with `--no-compile` for the PDF checks.
+  - **No network to the job boards:** step 10's script exits 4 (`OFFLINE`):
+    read the form with the app's own web tool, or ask the user to paste the
+    questions.
 
 Always read the base fresh from disk, never from memory or an earlier
 variant, because it changes between applications. Never edit the base in
@@ -254,6 +282,15 @@ the options in plain text and wait.
 Write the approved set as an exact spec, with the literal old and new
 strings, so it can be applied cleanly on "execute."
 
+**Show the proposal as it reads on the page.** The user approves wording,
+not markup: quote each old → new with the LaTeX taken out (`32\%` shows as
+32%, `{\bfseries Data Integrity:}` as **Data Integrity:**, `\&` as &), and
+keep the literal strings for applying the edits. Show the `.tex` source
+only when the user asks for it. Say what a term means the first time it
+comes up (an ATS is the applicant tracking system that reads the PDF before
+a person does), and write questions so someone outside the field can answer
+them.
+
 **7. Wait for approval—and persist new evidence first.** Fold in any amendments
 and answers before touching the variant `.tex`. "Looks good, but —" is not
 approval of the unamended set. If an amendment conflicts with a rule below,
@@ -298,6 +335,15 @@ python3 <skill>/scripts/check_variant.py "$VARIANT" --base "$BASE" --keywords ke
 Never put a gap keyword on a plain line of `keywords.txt`. The gate fails a
 missing keyword, and that pressure is how a stretched bullet gets written.
 
+**No LaTeX in this session** (`pdflatex` missing and not installable, as in
+some chat apps): add `--source-only`. It runs every check that reads the
+`.tex` (keywords against its text) and lists the PDF checks under `NOT
+CHECKED without a PDF`; its result reads `PASS (source only)`. That is not a
+passed gate: compile the `.tex` elsewhere (the Overleaf steps under "A chat
+app" above), put the PDF next to it as `<name>.pdf`, and rerun with
+`--no-compile` before calling the variant ready. If the PDF never comes
+back, the handoff says which checks didn't run.
+
 The script compiles twice (`hyperref` settles on the second pass) and
 prints PASS / WARN / FAIL per gate: page count and page-1 bullet split;
 one-line sub-heading and `pdftitle` vs. the role heading; placed keywords
@@ -331,7 +377,9 @@ template). Don't touch the preamble, macros, or layout. Only the content
 slots change.
 
 **9. Deliver.** If the files already sit in the local folder, say where they
-are. Otherwise send the PDF first, then the `.tex`. Open the handoff with
+are. Otherwise send the PDF first, then the `.tex`. Report the gate in the
+words of its `SUMMARY:` line (what passed, what to look at), never as pasted
+`[PASS]`/`[WARN]` lines unless the user asks for them. Open the handoff with
 the outcome, in a few sentences:
 - the tailoring thesis
 - what moved and why
@@ -357,8 +405,7 @@ python3 <skill>/scripts/check_application.py "$OUT/toApply/<Company>" --save
 It takes the URL from line 1 of `job_description.txt` and reads the form
 from the job board's public endpoint (Greenhouse, Lever, Ashby) over HTTPS.
 In a network-disabled command sandbox (`agy`, `codex`), run just this
-command with network permission (if approved by the user); if offline,
-report `NOT CHECKED` and ask the user what the application form requires.
+command with network permission (if approved by the user).
 A LinkedIn link is looked up by company and title (`--company`/`--title`)
 on the company's own Greenhouse, Lever or Ashby board. The output gives the
 cover letter field (`required`, `optional` or `none`), the written
@@ -370,6 +417,11 @@ instructions.
   and follow its own apply link. If the form is readable, note what it asks
   for. If not (a login wall, a JS-only form), say so in the handoff.
 - **`FETCH FAILED` (exit 2):** the posting may have closed. Say so.
+- **`OFFLINE` (exit 4):** the job board couldn't be reached from this
+  session at all (no network, or a sandbox that allows only some sites).
+  That says nothing about the posting. Read the apply page with your own
+  web tool if you have one; otherwise ask the user to paste the form's
+  questions, and classify them by the same rules.
 - **Report, don't write.** List the cover letter field and each written
   question (exact text) in the handoff. Writing them is a separate request:
   if the user asks, draft from the evidence bank under the same ceilings,
