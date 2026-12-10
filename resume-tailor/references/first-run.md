@@ -30,7 +30,7 @@ user approves also hands back the profile bundle
      asking.
    - **In a chat app's sandbox** where nothing can be installed: say so in
      one plain sentence, and carry on. Gating runs with `--source-only`
-     and the user compiles the PDF in Overleaf (SKILL.md, "A chat app").
+     and the user compiles the PDF in Overleaf (`references/chat-app.md`).
      Step 3's base gets compiled the same way: hand over the `.tex`, and ask
      for the PDF back.
 2. **Draft the profile from whatever resume they have.** Run
