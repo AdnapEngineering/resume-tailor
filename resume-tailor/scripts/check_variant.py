@@ -582,9 +582,10 @@ def parse_evidence_bank(path):
     return "\n".join(pos_lines), deduped
 
 
-# A word ending a JD keyword may take an inflection ("API" -> "APIs", "mentor" -> "mentoring"),
-# but it may not run into a longer word: "Java" is not in "JavaScript", "React" is not in "reactive".
-KEYWORD_SUFFIX = r"(?:s|es|d|ed|ing|er|ers)?"
+# A word ending a JD keyword may take an inflection ("API" -> "APIs", "mentor" -> "mentoring") or a
+# version ("HTML" -> "HTML5", "Python" -> "Python 3.12" reads as Python), but it may not run into a
+# longer word: "Java" is not in "JavaScript", "React" is not in "reactive".
+KEYWORD_SUFFIX = r"(?:\d+(?:\.\d+)*|s|es|d|ed|ing|er|ers)?"
 
 
 def keyword_extracts(keyword, flat):

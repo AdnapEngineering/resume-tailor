@@ -543,6 +543,9 @@ class TestGate(Base):
                 self.assertTrue(cv.keyword_extracts(kw, flat))
         self.assertTrue(cv.keyword_extracts("C++", "wrote c++ services"))
         self.assertTrue(cv.keyword_extracts("Front-End", "led frontend work"))  # hyphens ignored both ways
+        for kw in ("HTML", "CSS"):  # a version number after a name still counts: "HTML5/CSS3"
+            with self.subTest(versioned=kw):
+                self.assertTrue(cv.keyword_extracts(kw, "angular, rxjs, html5/css3/scss"))
 
     def test_keyword_gate_fails_a_fragment_of_a_longer_word_and_passes_inflections(self):
         # On a real PDF: "API" (printed "APIs") and "Mentor" ("Mentored") count; "Kube" (only inside
