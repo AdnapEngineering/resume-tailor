@@ -12,7 +12,9 @@ Usage:
                    [--max-pages N] [--check-setup]
 
   --base         canonical base .tex (defaults to base_resume in config.json)
-  --keywords     one JD keyword per line; each must appear in the extracted PDF text.
+  --keywords     one JD keyword per line; each must appear in the extracted PDF text as a
+                 whole term ("APIs" or "mentored" count for API or mentor; "JavaScript"
+                 doesn't count for Java).
                  Lines starting with # are skipped; "# gap: X" records a JD keyword
                  with no evidence (a coverage gap), "# ask: X" one that may be real
                  but unrecorded (a question for the candidate), "# drop: X" a base
@@ -580,6 +582,26 @@ def parse_evidence_bank(path):
     return "\n".join(pos_lines), deduped
 
 
+# A word ending a JD keyword may take an inflection ("API" -> "APIs", "mentor" -> "mentoring"),
+# but it may not run into a longer word: "Java" is not in "JavaScript", "React" is not in "reactive".
+KEYWORD_SUFFIX = r"(?:s|es|d|ed|ing|er|ers)?"
+
+
+def keyword_extracts(keyword, flat):
+    """True when a JD keyword appears in flattened PDF text as a whole term (hyphens ignored on both sides)."""
+    kw = keyword.lower().replace("-", "")
+    lead = r"(?<![a-z0-9])" if kw[:1].isalnum() else ""
+    tail = KEYWORD_SUFFIX + r"(?![a-z0-9])" if kw[-1:].isalnum() else ""
+    return re.search(lead + re.escape(kw) + tail, flat) is not None
+
+
+def unescaped_percent_after_figure(line):
+    """True when a figure is followed by an unescaped %, which LaTeX reads as the start of a comment
+    (so "40% growth" prints as "40"). A % after a figure inside a deliberate comment is not one."""
+    m = re.search(r"(?<!\\)%", line)
+    return bool(m) and re.search(r"\d\s?$", line[:m.start()]) is not None
+
+
 def run(cmd, cwd):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
@@ -644,7 +666,7 @@ def main():
     bare = [
         (start + i + 1, ln.strip())
         for i, ln in enumerate(src.splitlines()[start:])
-        if not ln.lstrip().startswith("%") and re.search(r"\d\s?%", ln)
+        if unescaped_percent_after_figure(ln)
     ]
     record(
         "PASS" if not bare else "FAIL",
@@ -852,7 +874,7 @@ def main():
             for tok in re.split(r"[,;]\s*", dl):
                 if tok.strip():
                     approved_drops.add(norm_metric(tok.strip()))
-        missing = [k for k in kws if not any(k.lower().replace("-", "") in f for f in flats)]
+        missing = [k for k in kws if not any(keyword_extracts(k, f) for f in flats)]
         record(
             "PASS" if not missing else "FAIL",
             "ats",

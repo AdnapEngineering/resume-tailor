@@ -221,6 +221,15 @@ class TestInitProfile(Base):
                 self.assertIn(heading, bank)
                 self.assertIn(role, bank)
 
+    def test_skills_named_with_symbols_count_as_used_in_bullets(self):
+        ip = load_script_module("init_profile", "init_profile.py")
+        parsed = ip.parse_lines(["# Experience", "Acme | Engineer | 2020 - 2023",
+                                 "- Built pricing services in C++ and C# on .NET, with Node.js tooling.",
+                                 "# Skills", "Languages: C++, C#, .NET, Node.js, Python"])
+        self.assertEqual(parsed["skills_only_detected"], ["Python"])
+        self.assertEqual(parsed["verified_detected"], ["C++", "C#", ".NET", "Node.js"])
+        self.assertTrue(ip.mentioned("C#", "React and C# services"))
+
     def test_wrapped_text_bullet_is_joined(self):
         run("init_profile.py", "--resume", os.path.join(FIXTURES, "nurse.txt"), home=self.home)
         self.assertIn("cutting 30-day readmissions 14%.", self.bank())
@@ -523,6 +532,29 @@ class TestGate(Base):
         self.assertTrue(any("1/2 JD keywords extract" in l and "NonexistentQuantumFramework" in l
                             for l in lines(r_fail.stdout, "FAIL")), r_fail.stdout[-800:])
 
+    def test_keywords_match_whole_terms_not_parts_of_longer_words(self):
+        cv = load_script_module("check_variant", "check_variant.py")
+        flat = "built dashboards in javascript and typescript, reactive forms, scalable postgresql apis; mentored two"
+        for kw in ("Java", "React", "Scala", "Script", "SQL"):  # each only inside a longer word: not placed
+            with self.subTest(missing=kw):
+                self.assertFalse(cv.keyword_extracts(kw, flat))
+        for kw in ("JavaScript", "TypeScript", "API", "Mentor", "PostgreSQL", "reactive forms"):
+            with self.subTest(present=kw):
+                self.assertTrue(cv.keyword_extracts(kw, flat))
+        self.assertTrue(cv.keyword_extracts("C++", "wrote c++ services"))
+        self.assertTrue(cv.keyword_extracts("Front-End", "led frontend work"))  # hyphens ignored both ways
+
+    def test_keyword_gate_fails_a_fragment_of_a_longer_word_and_passes_inflections(self):
+        # On a real PDF: "API" (printed "APIs") and "Mentor" ("Mentored") count; "Kube" (only inside
+        # "Kubernetes") used to pass as a substring too
+        tex = self.stage_cached("Sidebar_Resume.tex")
+        kw = os.path.join(self.tmp, "keywords.txt")
+        write(kw, "Kubernetes\nAPI\nMentor\nKube\n")
+        r = self.gate(tex, "--no-compile", "--base", tex, "--keywords", kw)
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(any("3/4 JD keywords extract" in l and "'Kube'" in l for l in lines(r.stdout, "FAIL")),
+                        r.stdout[-800:])
+
     def test_config_lists_catch_violations(self):
         base = self.copy(NURSE_BASE)
         run("init_profile.py", "--resume", base, home=self.home)
@@ -607,6 +639,22 @@ class TestGate(Base):
         self.set_config(noun_opening_allowlist=["Solo ops owner"])
         r_allow = self.gate(var, "--no-compile")
         self.assertNotIn("opens with 'solo'", "\n".join(lines(r_allow.stdout, "WARN")))
+
+    def test_a_figure_with_a_percent_inside_a_comment_is_not_unescaped(self):
+        base = self.copy(os.path.join(TEMPLATES, "Classic_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        var = self.stage_cached("Classic_Resume.tex", os.path.join(self.tmp, "comment_var.tex"))
+        src = read(base)
+        line = ("cutting median customer onboarding time 32\\% "
+                "across 180+ mid-market accounts.")
+        self.assertIn(line, src)
+        self.write_fresh_pdf(var, src.replace(line, line + " % was 25% before the Q3 rework", 1))
+        r = self.gate(var, "--no-compile", "--base", base)
+        self.assertNotIn("unescaped %", "\n".join(lines(r.stdout, "FAIL")), r.stdout[-800:])
+        # a real one on the same line is still caught: "40% faster" prints as "40" in LaTeX
+        self.write_fresh_pdf(var, src.replace(line, line.replace("32\\%", "32%"), 1))
+        r_bad = self.gate(var, "--no-compile", "--base", base)
+        self.assertIn("unescaped %", "\n".join(lines(r_bad.stdout, "FAIL")))
 
     def test_render_ats_and_nowrap_pdf_failures(self):
         # 1) Page-count limit failure (Serif_Accent_Resume.tex renders to 2 pages)
@@ -834,6 +882,34 @@ class TestApplicationForm(unittest.TestCase):
         self.assertEqual(res["cover_letter"], "optional")
         self.assertEqual([q["label"] for q in res["written_questions"]], ["Why do you want to work here?"])
         self.assertEqual([q["label"] for q in res["by_hand"]], ["Will you require visa sponsorship?"])
+
+    def test_logistics_words_inside_other_words_do_not_hide_an_essay(self):
+        # "velocity" and "capacity" contain "city"; "unzip" contains "zip": these are essays, not logistics
+        essays = ["How do you balance velocity and quality on a small team?",
+                  "Walk through a time you grew a team's capacity to ship.",
+                  "Tell us about a build tool you'd unzip and rewrite."]
+        res = self.mod.classify([{"label": q, "required": True, "long": True, "custom": True} for q in essays]
+                                + [{"label": "City", "required": True, "long": False, "custom": True},
+                                   {"label": "Zip code", "required": True, "long": False, "custom": True}])
+        self.assertEqual([q["label"] for q in res["written_questions"]], essays)
+        self.assertEqual([q["label"] for q in res["by_hand"]], ["City", "Zip code"])
+
+    def test_greenhouse_embed_link_uses_its_board_token(self):
+        payload = json.dumps({"title": "Frontend Engineer", "questions": [
+            {"label": "Why Acme?", "required": True, "fields": [{"type": "textarea"}]}]})
+        tried = []
+
+        def fake_fetch(url, data=None, headers=None):
+            tried.append(url)
+            if "boards/acme/jobs/4455" in url:
+                return payload
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+        with mock.patch.object(self.mod, "fetch", side_effect=fake_fetch):
+            res = self.mod.greenhouse("https://boards.greenhouse.io/embed/job_app?for=acme&token=4455", None)
+        self.assertEqual((res["token"], res["job_id"]), ("acme", "4455"))
+        self.assertEqual(len(tried), 1)  # the named board first, no guessing
+        self.assertEqual([q["label"] for q in res["written_questions"]], ["Why Acme?"])
 
     def test_greenhouse_direct_and_gh_jid_slug_resolution(self):
         payload = json.dumps({
