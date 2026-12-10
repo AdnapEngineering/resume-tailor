@@ -94,6 +94,12 @@ def label_re(macros=()):
     return re.compile(r"\s*(?:" + "|".join(alts) + r")\s*(.*)", re.S)
 
 
+def mentioned(term, text):
+    """True when a skill name appears in text as a whole term. \\b can't bound a name that starts or
+    ends with a symbol (C++, C#, .NET), so such skills would never count as used in a bullet."""
+    return re.search(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", text, re.I) is not None
+
+
 def parse_resume(tex_path):
     raw = open(tex_path, encoding="utf-8").read()
     body_m = re.search(r"\\begin\{document\}(.*)\\end\{document\}", strip_comments(raw), re.S)
@@ -169,7 +175,7 @@ def parse_resume(tex_path):
     verified_detected = []
     for tok in all_skill_tokens:
         # check if token appears in prose
-        if re.search(r"\b" + re.escape(tok) + r"\b", prose_text, re.I):
+        if mentioned(tok, prose_text):
             verified_detected.append(tok)
         else:
             skills_only_detected.append(tok)
@@ -417,7 +423,7 @@ def parse_lines(lines):
     tokens = [t.strip() for _, items in skills_by_cat for t in re.split(r",\s*|;\s*", re.sub(r"\([^)]*\)", "", items))
               if len(t.strip()) > 1]
     prose = " ".join(summary) + " " + " ".join(b for c in companies for _, b in c["bullets"])
-    only = [t for t in tokens if not re.search(r"\b" + re.escape(t) + r"\b", prose, re.I)]
+    only = [t for t in tokens if not mentioned(t, prose)]
     return {"role_title": "", "tagline_parts": [], "summary": " ".join(summary),
             "skills_by_cat": skills_by_cat, "companies": companies,
             "verified_detected": [t for t in tokens if t not in only], "skills_only_detected": only}

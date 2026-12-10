@@ -40,7 +40,7 @@ COVER_RE = re.compile(r"cover\s*letter|letter of (?:interest|intent)", re.I)
 # Questions that are logistics, identity or consent, never prose to write.
 LOGISTICS_RE = re.compile(
     r"sponsor|visa|h-1b|authori[sz]|eligib|salary|compensation|\bpay\b|"
-    r"hear about|learn about|how did you find|referr|postal|zip|address|city|"
+    r"hear about|learn about|how did you find|referr|postal|\bzip\b|address|\bcity\b|"
     r"\bstate\b|located|location|reside|pronoun|\bname\b|linkedin|website|"
     r"github|portfolio|twitter|phone|e-?mail|start date|notice period|"
     r"privacy|agree|consent|certify|text messages|gender|race|ethnic|veteran|"
@@ -114,6 +114,9 @@ def greenhouse(url, company):
         if not q:
             return None
         jid = q.group(1)
+        board = re.search(r"[?&]for=([\w-]+)", url)  # an embed link names its board: job_app?for=<board>&token=<id>
+        if board:
+            boards.append(board.group(1))
         host = re.sub(r"^https?://", "", url).split("/")[0].lower()
         labels = [p for p in host.split(".")
                   if p not in ("www", "careers", "jobs", "com", "io", "co",
