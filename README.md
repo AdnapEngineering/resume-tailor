@@ -246,6 +246,8 @@ resume-tailor/
     │   ├── evidence-bank.example.md   # A filled-in example evidence bank
     │   ├── recent-applications.example.md  # A filled-in example applications index
     │   ├── fetching.md                # Fallback steps when a job posting URL blocks automated fetches
+    │   ├── batch-mode.md              # Building several variants with one review at the end
+    │   ├── auditing.md                # Checking an existing variant against its posting
     │   └── first-run.md               # Setup steps the agent follows on first run, and the forms the gate reads
     └── scripts/
         ├── init_profile.py            # Drafts your profile from any resume (.tex, .docx, .pdf, .md, .txt)

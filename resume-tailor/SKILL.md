@@ -59,6 +59,9 @@ is the directory containing this `SKILL.md`, e.g. `resume-tailor/`):
   [`references/recent-applications.example.md`](./references/recent-applications.example.md): filled-in examples of the two
   profile files, for reference only. Never treat them as the user's facts.
 - [`references/fetching.md`](./references/fetching.md): what to do when a posting won't load.
+- [`references/batch-mode.md`](./references/batch-mode.md): building several variants when the user
+  waives the per-variant approval.
+- [`references/auditing.md`](./references/auditing.md): checking an existing variant against its posting.
 - [`references/first-run.md`](./references/first-run.md): the setup steps, the forms the
   gate reads in a base `.tex`, and how other LaTeX layouts are read.
 - [`scripts/init_profile.py`](./scripts/init_profile.py): drafts the profile from the user's resume in
@@ -432,24 +435,9 @@ instructions.
 
 ## Batch mode
 
-Use this only when the user explicitly waives the per-variant approval gate
-for a set of postings (e.g. "build these 5 postings, I'll review the PDFs").
-Steps 1 to 5 still run for each posting, and the rules below still bind.
-- Skip a posting rather than build it when it hits an exclusion, the
-  posting is gone, the location doesn't work, or its core requirements are
-  outside the candidate's verified evidence. List the skips with a reason.
-- Where a single build would have offered A/B options, take the
-  recommendation and list the choice so the user can reverse it.
-- Build each variant in `toApply/<Company>/`, and every one passes
-  `check_variant.py` before the handoff.
-- Deliver one table, one row per variant: title and tagline, bullet order,
-  rewrites, posting language not adopted, gaps, and any WARN left standing.
-  Rewrites shared across the batch are listed once above the table.
-- The user's review of the PDFs is the approval. Fold in any corrections and
-  rerun the gate. Each variant's index entry waits until the user has applied.
-- Run step 10's form check for every built variant, and report its result
-  (cover letter field, written questions, questions to answer by hand) in
-  the table.
+Only when the user explicitly waives the per-variant approval gate for a
+set of postings ("build these 5, I'll review the PDFs"): read
+[`references/batch-mode.md`](./references/batch-mode.md) and follow it.
 
 ## Rules that don't bend
 
@@ -509,21 +497,8 @@ order of preference:
 
 ## Auditing an existing variant
 
-For "does this match the posting," run steps 1, 3, 4, and 5, then:
-
-```bash
-python3 <skill>/scripts/check_variant.py <folder>/<variant_filename> --no-compile \
-  --base <base_resume> --keywords <folder>/keywords.txt
-```
-
-`--no-compile` reads the PDF already in the folder. If the script warns
-that the PDF is older than the `.tex`, the results describe the old version.
-Rerun without `--no-compile` (which rewrites that folder's PDF) only if
-the user agrees. A variant built before a base change fails checks the base
-has since fixed; report those as dated rather than as new drift. Re-run the
-step 5 triage on the folder's `# gap:` lines: an older variant may file an
-ask or an "or" alternative as a gap. Report the coverage table, any scope
-drift, and any gate failures. This is read-only: don't rewrite unless asked.
+For "does this variant match the posting" or "audit my <Company> variant":
+read [`references/auditing.md`](./references/auditing.md). It's read-only.
 
 ## Keeping the profile current
 
