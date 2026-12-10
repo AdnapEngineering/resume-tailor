@@ -8,6 +8,10 @@ answers.** Don't run on into the next step in the same turn, even when it
 looks obvious; a first setup that runs five steps on one answer leaves the
 user approving work they never saw. The checkpoints:
 
+In a chat app, where files vanish when the chat ends, each checkpoint the
+user approves also hands back the profile bundle
+(`scripts/profile_bundle.py export`), so stopping partway loses nothing.
+
 | Step | Show | Ask |
 |---|---|---|
 | 1 Tools | what `--check-setup` found, any install line | OK to install / continue? |
@@ -17,9 +21,18 @@ user approving work they never saw. The checkpoints:
 | 5 Verify | the gate result on the base | fix, or accept (with the reason)? |
 
 1. **Tools.** Run `python3 <skill>/scripts/check_variant.py --check-setup`.
-   A missing `pdflatex`, `pdfinfo` or `pdftotext` gets the install line for
-   the user's OS from the README; don't install system packages without
-   asking.
+   If `pdflatex`, `pdfinfo` or `pdftotext` is missing:
+   - **On the user's computer:** offer the repo's one-step installer, which
+     asks before each install: `sh setup.sh` (macOS, Linux, WSL) or
+     `powershell -ExecutionPolicy Bypass -File setup.ps1` (Windows), run from
+     the repo folder. Without the repo checkout, give the install line for
+     the user's OS from the README. Don't install system packages without
+     asking.
+   - **In a chat app's sandbox** where nothing can be installed: say so in
+     one plain sentence, and carry on. Gating runs with `--source-only`
+     and the user compiles the PDF in Overleaf (`references/chat-app.md`).
+     Step 3's base gets compiled the same way: hand over the `.tex`, and ask
+     for the PDF back.
 2. **Draft the profile from whatever resume they have.** Run
    `python3 <skill>/scripts/init_profile.py --resume <file>` (add `--local` in
    a workspace-only sandbox where `~/.config` is read-only). It reads any

@@ -558,6 +558,45 @@ class TestGate(Base):
         self.assertTrue(any("3/4 JD keywords extract" in l and "'Kube'" in l for l in lines(r.stdout, "FAIL")),
                         r.stdout[-800:])
 
+    def test_source_only_runs_the_tex_checks_without_a_pdf(self):
+        # A chat app's sandbox may have no LaTeX: the .tex checks still run, the PDF ones are listed
+        base = self.copy(os.path.join(TEMPLATES, "Classic_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        var = os.path.join(self.tmp, "so", "Sam_resume.tex")
+        os.makedirs(os.path.dirname(var))
+        write(var, read(base))
+        kw = os.path.join(self.tmp, "kw.txt")
+        write(kw, "mid-market\n")
+        r = self.gate(var, "--source-only", "--base", base, "--keywords", kw)
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:])
+        self.assertIn("RESULT: PASS (source only)", r.stdout)
+        self.assertIn("PDF checks are still to run", r.stdout)
+        self.assertTrue(any("NOT CHECKED without a PDF" in l and "--no-compile" in l
+                            for l in lines(r.stdout, "WARN")), r.stdout[-1500:])
+        self.assertTrue(any("1/1 JD keywords appear in the .tex text" in l for l in lines(r.stdout, "PASS")))
+        self.assertFalse(os.path.exists(var[:-4] + ".pdf"))  # nothing compiled
+        # the source checks still bite: a stuffed keyword list and an em-dash aside fail
+        write(kw, "mid-market\nKubernetes\n")
+        src = read(base)
+        line = "cutting median customer onboarding time 32\\% across 180+ mid-market accounts."
+        self.assertIn(line, src)
+        write(var, src.replace(line, line[:-1] + " --- a big win.", 1))
+        bad = self.gate(var, "--source-only", "--base", base, "--keywords", kw)
+        self.assertEqual(bad.returncode, 1)
+        fails = "\n".join(lines(bad.stdout, "FAIL"))
+        self.assertIn("'Kubernetes'", fails)
+        self.assertIn("em-dash", fails)
+        self.assertIn("SUMMARY: 2 required check(s) failed (applicant-tracking readability, sentence style)",
+                      bad.stdout)
+
+    def test_summary_line_names_gates_in_plain_words(self):
+        tex = self.stage_cached("Classic_Resume.tex")
+        r = self.gate(tex, "--no-compile", "--base", tex)
+        summary = [l for l in r.stdout.splitlines() if l.startswith("SUMMARY: ")]
+        self.assertEqual(len(summary), 1, r.stdout[-800:])
+        self.assertTrue(summary[0].startswith("SUMMARY: all required checks passed"), summary)
+        self.assertNotIn("still to run", summary[0])
+
     def test_config_lists_catch_violations(self):
         base = self.copy(NURSE_BASE)
         run("init_profile.py", "--resume", base, home=self.home)
@@ -909,6 +948,70 @@ class TestGate(Base):
         self.assertTrue(any("omitted in approved drop" in l for l in lines(r2.stdout, "PASS")))
 
 
+class TestProfileBundle(Base):
+    """profile_bundle.py: a profile carried out of one session and into another (no LaTeX needed)."""
+
+    def test_export_then_import_into_a_fresh_session(self):
+        out_dir = os.path.join(self.tmp, "resumes")
+        os.makedirs(os.path.join(out_dir, "toApply", "Acme"))
+        base = os.path.join(out_dir, "Sam_Okafor_Resume.tex")
+        shutil.copy(os.path.join(TEMPLATES, "Classic_Resume.tex"), base)
+        write(base[:-4] + ".pdf", "%PDF-1.4 base")
+        r = run("init_profile.py", "--resume", base, home=self.home)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.set_config(skills_only=["Tableau"])
+        variant = os.path.join(out_dir, "toApply", "Acme")
+        write(os.path.join(variant, "Sam_Okafor_resume.tex"), "% variant\n")
+        write(os.path.join(variant, "keywords.txt"), "SQL\n")
+        write(os.path.join(variant, "Sam_Okafor_resume.pdf"), "%PDF-1.4 variant")
+
+        bundle = os.path.join(self.tmp, "bundle.zip")
+        r = run("profile_bundle.py", "export", "--out", bundle, home=self.home)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        names = zipfile.ZipFile(bundle).namelist()
+        self.assertIn("profile/evidence-bank.md", names)
+        self.assertIn("resumes/Sam_Okafor_Resume.tex", names)
+        self.assertIn("resumes/Sam_Okafor_Resume.pdf", names)
+        self.assertIn("resumes/toApply/Acme/keywords.txt", names)
+        self.assertNotIn("resumes/toApply/Acme/Sam_Okafor_resume.pdf", names)  # variant PDFs stay out
+
+        home2, out2 = os.path.join(self.tmp, "home2"), os.path.join(self.tmp, "sandbox", "resumes")
+        r = run("profile_bundle.py", "import", bundle, "--out-dir", out2, home=home2)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        cfg = json.loads(read(os.path.join(home2, "config.json")))
+        self.assertEqual(cfg["base_resume"], os.path.join(out2, "Sam_Okafor_Resume.tex"))
+        self.assertEqual(cfg["output_dir"], out2)
+        self.assertEqual(cfg["skills_only"], ["Tableau"])
+        self.assertEqual(read(os.path.join(home2, "evidence-bank.md")), self.bank())
+        self.assertTrue(os.path.exists(os.path.join(out2, "toApply", "Acme", "Sam_Okafor_resume.tex")))
+        setup = run("check_variant.py", "--check-setup", home=home2)
+        self.assertTrue(any("base_resume found" in l for l in lines(setup.stdout, "PASS")), setup.stdout)
+
+        again = run("profile_bundle.py", "import", bundle, "--out-dir", out2, home=home2)
+        self.assertEqual(again.returncode, 1)  # never overwrites a profile without --force
+        self.assertIn("--force", again.stdout)
+        self.assertEqual(run("profile_bundle.py", "import", bundle, "--out-dir", out2, "--force",
+                             home=home2).returncode, 0)
+
+    def test_import_refuses_a_zip_that_is_not_a_safe_bundle(self):
+        evil = os.path.join(self.tmp, "evil.zip")
+        with zipfile.ZipFile(evil, "w") as z:
+            z.writestr("bundle.json", json.dumps({"format": "resume-tailor-profile", "version": 1}))
+            z.writestr("resumes/../../escaped.txt", "x")
+        r = run("profile_bundle.py", "import", evil, home=self.home)
+        self.assertEqual(r.returncode, 2)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "escaped.txt")))
+        other = os.path.join(self.tmp, "other.zip")
+        with zipfile.ZipFile(other, "w") as z:
+            z.writestr("notes.txt", "hello")
+        self.assertEqual(run("profile_bundle.py", "import", other, home=self.home).returncode, 2)
+
+    def test_export_without_a_profile_is_refused(self):
+        r = run("profile_bundle.py", "export", "--out", os.path.join(self.tmp, "b.zip"), home=self.home)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("init_profile.py", r.stdout)
+
+
 class TestApplicationForm(unittest.TestCase):
     """Offline tests for check_application.py: classify, Greenhouse/Lever/Ashby parsers,
     LinkedIn board resolution, and folder CLI exit codes (fetch is stubbed, no network)."""
@@ -1107,12 +1210,35 @@ class TestApplicationForm(unittest.TestCase):
             self.mod.main()
         self.assertEqual(cm3.exception.code, 3)
 
-        # Network error on an ATS URL -> exit code 2 (FETCH FAILED)
-        with mock.patch.object(self.mod, "fetch", side_effect=urllib.error.URLError("offline")), \
+        # A posting that's gone (404) -> exit code 2 (FETCH FAILED)
+        gone = urllib.error.HTTPError(ashby_url, 404, "Not Found", {}, None)
+        with mock.patch.object(self.mod, "fetch", side_effect=gone), \
              mock.patch.object(sys, "argv", ["check_application.py", ashby_url]), \
              redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as cm2:
             self.mod.main()
         self.assertEqual(cm2.exception.code, 2)
+
+    def test_no_network_is_offline_not_a_closed_posting(self):
+        # A chat app's sandbox may have no network, or allow only some hosts: that's exit 4 with a
+        # fallback, never "the posting may have closed"
+        uid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        blocked = urllib.error.HTTPError("https://jobs.ashbyhq.com", 403, "Forbidden",
+                                         {"x-deny-reason": "host_not_allowed"}, None)
+        for err in (urllib.error.URLError("Name or service not known"), TimeoutError("timed out"), blocked):
+            for url in (f"https://jobs.ashbyhq.com/ledgerly/{uid}",
+                        "https://boards.greenhouse.io/acme/jobs/4455"):
+                with self.subTest(err=type(err).__name__, url=url):
+                    out = io.StringIO()
+                    with mock.patch.object(self.mod, "fetch", side_effect=err), \
+                         mock.patch.object(sys, "argv", ["check_application.py", url]), \
+                         redirect_stdout(out), self.assertRaises(SystemExit) as cm:
+                        self.mod.main()
+                    self.assertEqual(cm.exception.code, 4)
+                    self.assertIn("OFFLINE", out.getvalue())
+                    self.assertIn("paste the form", out.getvalue())
+        # an ordinary 403 from the board itself is a failed fetch, not a missing network
+        plain_403 = urllib.error.HTTPError("https://jobs.ashbyhq.com", 403, "Forbidden", {}, None)
+        self.assertFalse(self.mod.unreachable(plain_403))
 
 
 if __name__ == "__main__":
