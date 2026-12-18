@@ -42,8 +42,9 @@ teaching or research.
   "Data-integrity solutions" or "a fast-paced environment" doesn't.
 - One idea per bullet. When a bullet needs "and also," make two bullets or
   cut one.
-- Target length is one to two rendered lines. A three-line bullet is fine
-  only when it carries the resume's strongest story.
+- Target length is one to two rendered lines (a three-line bullet is fine when
+  it carries the resume's strongest story). `check_variant.py` WARNs on bullets
+  over 60 words, single sentences over 45 words, and summaries over 75 words.
 
 ## Sentence shape (enforced by the gate script)
 
@@ -53,6 +54,9 @@ flag `pdftitle` metadata or comment dividers.
 - **No em-dash asides in bullets.** Use a comma, a colon, or a second
   sentence instead. (`---` and `—` are both caught.)
 - **At most one semicolon per bullet.**
+- **Keep sentences and bullets scannable.** `check_variant.py` WARNs on any
+  sentence over 45 words or any bullet over 60 words (excluding the bold label)
+  so multi-sentence paragraphs don't crowd the page.
 - **At most one participial clause per bullet.** One ", enabling X" or
   ", reducing Y" tail is the limit. Stacked `-ing` tails are the most
   recognizable AI-generated resume pattern.
@@ -78,7 +82,8 @@ bank. From weakest to strongest, the ladder is:
   work is not managing people; "managed" needs direct reports in the bank.
 - **Parenthetical attribution** keeps a strong verb honest by stating the
   ceiling beside it: `(director-led initiative)`, `(team of 4)`,
-  `(senior-led platform initiative)`. It reads as candor, and it holds up in
+  `(cross-functional initiative)`. Avoid self-diminishing labels that put the
+  candidate below the target level. It reads as candor, and it holds up in
   deep-dive interviews. Use it rather than weakening the verb, if the verb
   is true for the candidate's own slice. The gate warns when a `(…-led …)`
   parenthetical from the base disappears from a variant.
