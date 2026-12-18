@@ -19,8 +19,10 @@ Tailored resumes fail in four ways, listed from most to least common:
 4. A retired line rides in from an older variant: an internal project
    name, an outdated phrasing, or a scope ceiling that has since been lowered.
 
-The workflow is built to prevent these four, in that order. Tailoring is
-mostly re-ordering and re-pointing. A good pass rewrites few bullets.
+The workflow is built to prevent these four, in that order. Reword bullets
+freely when it foregrounds a true angle, mechanism, or verified keyword the
+posting cares about; avoid only *gratuitous* rewrites that inflate scope,
+inject unused tools, or trade a concrete metric for vague posting buzzwords.
 
 ## Where things are
 
@@ -165,6 +167,9 @@ licenses, domains: "GraphQL", "Epic", "Salesforce", "GAAP", "lifecycle
 email") from filler (fast-paced, ownership mindset, self-starter). Filler
 gets no space. Read "or" lists literally: "Python or R" means having either
 one qualifies. Note the level the posting is hiring at (step 6, Level).
+Then write a one-sentence **thread** (`% Thread:` comment at the top of the
+variant `.tex`): the single true argument for why the candidate fits this
+role. Bullet order and summary framing follow that thread.
 
 **5. Map requirements to evidence** with the table in the evidence bank.
 Check the ceiling on every item before it touches a bullet. Requirements
@@ -202,6 +207,12 @@ goes at the top of the step 6 coverage report as an explicit question. A
 tailored resume, a requirement the resume drops tends to drop out of the
 letter too.
 
+**Don't paper over headline mandate or recency mismatches.** Never substitute
+adjacent or outdated work (e.g., an internal helper tool for a customer-facing
+product mandate, or a 6-year-old side project as current primary expertise) as
+Bullet 1 or the headline tagline. Keep the honest framing and surface the
+mandate/recency gap at the top of the coverage report.
+
 **6. Propose the change set, then stop.** This is the approval gate, and
 nothing gets written to a file before the user approves. Format it as
 `old → new`, grouped by section, with a one-line reason for each change:
@@ -226,11 +237,13 @@ nothing gets written to a file before the user approves. Format it as
   1. The experience opener: total years and core discipline, matching the
      title's level. Don't attach a narrow specialty or secondary skill to
      the total years when only part of the tenure involved it.
-  2. The headline results sentence: the strongest 2–3 quantified outcomes
-     relevant to the posting.
+  2. The headline scope sentence: the strongest 1–2 areas of ownership or
+     impact relevant to the posting — **say it once** (avoid repeating Bullet
+     1–2's exact metrics word-for-word right above them).
   3. The differentiator: scope, leadership, standards or tools from the
      evidence bank that set the candidate apart. It's the seniority signal,
      so don't cut it for keywords.
+  - **Keep it tight:** aim for ~55–75 words (`check_variant.py` WARNs over 75).
   - **The middle sentence is a sentence.** It describes work, not a list
     of the posting's nouns. Give each keyword one place to sit; the skills
     section holds the rest.
@@ -238,11 +251,16 @@ nothing gets written to a file before the user approves. Format it as
     evidence is partial or secondary can sit in a bullet or the skills
     section. The summary is where an interviewer opens, so it carries only
     claims the candidate can talk about for ten minutes.
-- **Bullet order.** Say which bullets move up and which drop below the
-  fold.
-- **Bullet rewrites.** Name the bullets that are already strongest and
-  should stay as they are. Explain each rewrite. A few well-justified
-  rewrites beat rewriting the whole block.
+- **Bullet order & cuts.** **Bullet 1 of the current/most recent role must
+  directly answer the posting's #1 requirement** (never bury the strongest
+  match at #3). **Cut, don't only re-order:** when 1–2 off-topic bullets
+  dilute the pitch, propose dropping them (recording any unique metric as
+  `# drop: <metric>` in `keywords.txt`) so the best proof has room to breathe.
+- **Bullet rewrites.** Reword bullets where changing which verified mechanism,
+  artifact, or outcome leads makes the match to this posting unmistakable —
+  without inventing tools, inflating verbs, or dropping metrics. Keep bullets
+  scannable (`check_variant.py` WARNs over 60 words/bullet or 45 words/sentence).
+  Name the bullets that should stay as they are, and explain each rewrite.
 - **Bullets that end on process.** A bullet's last clause is its outcome:
   a metric, scale, quality, reliability, or what it enabled. Flag any bullet
   that ends on collaboration or process ("partnered with cross-functional
@@ -334,8 +352,8 @@ back, the handoff says which checks didn't run.
 The script compiles twice (`hyperref` settles on the second pass) and
 prints PASS / WARN / FAIL per gate: page count and page-1 bullet split;
 one-line sub-heading and `pdftitle` vs. the role heading; placed keywords
-present (gaps listed, open asks WARN); owner spellings; sentence shape and
-banlist; base metrics kept (step 7's `# drop:` covers an approved cut);
+present (gaps listed, open asks WARN); owner spellings; sentence shape,
+density WARNs (bullet/sentence/summary length), and banlist; base metrics kept (step 7's `# drop:` covers an approved cut);
 the config's scope lists and quoted `Do not write` phrases; no unescaped
 `%`; and the ATS text layer (ASCII-hyphen date ranges, no `(cid:N)` or
 U+FFFD, the email as printed text). Fix every FAIL. Read the WARNs: they

@@ -682,6 +682,47 @@ class TestGate(Base):
         r_allow = self.gate(var, "--no-compile")
         self.assertNotIn("opens with 'solo'", "\n".join(lines(r_allow.stdout, "WARN")))
 
+    def test_density_warns_on_long_bullet_sentence_and_summary(self):
+        base = self.copy(os.path.join(TEMPLATES, "Classic_Resume.tex"))
+        run("init_profile.py", "--resume", base, home=self.home)
+        var = self.stage_cached("Classic_Resume.tex", os.path.join(self.tmp, "density_var.tex"))
+        src = read(base)
+        # 1) Long summary (> 75 words)
+        orig_summ = (
+            "Operations and program manager with 7 years of experience running cross-functional delivery, "
+            "vendor transitions, and reporting infrastructure for B2B software and logistics teams. Turns "
+            "manual, spreadsheet-driven processes into systems that hold up under growth, most recently "
+            "cutting customer onboarding time 32\\% across 180+ accounts. Works across sales, finance, "
+            "and support to land multi-team programs on schedule."
+        )
+        long_summ = orig_summ + " " + " ".join(["Delivered measurable workflow gains across regional teams."] * 6)
+        self.assertIn(orig_summ, src)
+        # 2) Long bullet (> 60 words) containing a single sentence over 45 words
+        orig_bullet = (
+            "\t\t\\item {\\bfseries Onboarding Redesign:} Rebuilt the implementation handoff between sales, "
+            "solutions, and support in Salesforce and Asana, cutting median customer onboarding time 32\\% "
+            "across 180+ mid-market accounts."
+        )
+        long_bullet = (
+            "\t\t\\item {\\bfseries Onboarding Redesign:} Rebuilt the implementation handoff between sales, "
+            "solutions, engineering, and customer support in Salesforce and Asana across North America and Europe "
+            "with standardized launch milestones, automated escalation triggers, weekly backlog audits, executive "
+            "readiness reviews, partner signoff gates, and shared client checklists that cut median customer "
+            "onboarding time 32\\% across 180+ mid-market accounts. Added quarterly template reviews, post-launch "
+            "retrospectives, and cross-regional training guides adopted across every delivery squad."
+        )
+        self.assertIn(orig_bullet, src)
+        mutated = src.replace(orig_summ, long_summ, 1).replace(orig_bullet, long_bullet, 1)
+        self.write_fresh_pdf(var, mutated)
+        r = self.gate(var, "--no-compile")
+        # Density checks are WARNs only (exit 0), never hard FAILs
+        self.assertEqual(r.returncode, 0, r.stdout)
+        warns = "\n".join(lines(r.stdout, "WARN"))
+        self.assertIn("summary is", warns)
+        self.assertIn("target <= 60", warns)
+        self.assertIn("over 45", warns)
+        self.assertIn("bullet and summary length", r.stdout)
+
     def test_a_figure_with_a_percent_inside_a_comment_is_not_unescaped(self):
         base = self.copy(os.path.join(TEMPLATES, "Classic_Resume.tex"))
         run("init_profile.py", "--resume", base, home=self.home)

@@ -113,6 +113,10 @@ BANLIST = [
     "world-class", "synergy", "synergies", "proven track record", "results-driven",
     "dynamic", "innovative", "best-in-class", "drove impact", "move the needle",
 ]
+# Density WARNs (never hard FAILs so existing base resumes don't unexpectedly break).
+SENTENCE_MAX_WORDS = 45
+BULLET_MAX_WORDS = 60
+SUMMARY_MAX_WORDS = 75
 
 HEADINGS = re.compile(
     r"^\s*(summary|professional summary|core competencies|professional experience|"
@@ -881,6 +885,14 @@ def main():
             "scope",
             f"summary opens 'Senior' under a title without it: '{plain(m.group(1))}'",
         )
+    if summ0:
+        sw = len(summ0.split())
+        if sw > SUMMARY_MAX_WORDS:
+            record(
+                "WARN",
+                "density",
+                f"summary is {sw} words (target <= {SUMMARY_MAX_WORDS}; trim so bullets start high on page 1)",
+            )
 
     # ---- sections cut from the base (config forbidden_sections) ----
     for sec in cfg.get("forbidden_sections") or []:
@@ -951,6 +963,22 @@ def main():
         parts = len(re.findall(r",\s+[a-z]+ing\b", t))
         if parts > 1:
             record("FAIL", "shape", f"bullet {n}: {parts} participial clauses (max 1): {short}")
+        bw = len(t.split())
+        if bw > BULLET_MAX_WORDS:
+            record(
+                "WARN",
+                "density",
+                f"bullet {n}: {bw} words (target <= {BULLET_MAX_WORDS}; trim or split to keep bullets scannable): {short}",
+            )
+        for sent in re.split(r"(?<=[.])\s+(?=[A-Z])", t):
+            sw = len(sent.split())
+            if sw > SENTENCE_MAX_WORDS:
+                s_start = " ".join(sent.split()[:6])
+                record(
+                    "WARN",
+                    "density",
+                    f"bullet {n}: a {sw}-word sentence (over {SENTENCE_MAX_WORDS}; split into two crisp sentences): {s_start}…",
+                )
         if re.search(r"\bI\b(?![/-])|\b(?:[Mm]y|[Oo]ur|[Ww]e)\b", t):
             record("FAIL", "shape", f"bullet {n}: first person: {short}")
         if PROCESS_END.search(t):
@@ -1120,8 +1148,9 @@ def main():
 GATE_WORDS = {
     "setup": "setup", "render": "PDF build and page fit", "no-wrap": "headline fits on one line",
     "metadata": "PDF title", "ats": "applicant-tracking readability", "shape": "sentence style",
-    "scope": "claims within your recorded scope", "evidence": "numbers and skills match your record",
-    "spelling": "name spellings", "tagline": "headline wording", "layout": "checks this layout can't run",
+    "density": "bullet and summary length", "scope": "claims within your recorded scope",
+    "evidence": "numbers and skills match your record", "spelling": "name spellings",
+    "tagline": "headline wording", "layout": "checks this layout can't run",
 }
 SOURCE_ONLY = False
 
