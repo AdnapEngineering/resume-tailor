@@ -79,6 +79,7 @@ DEFAULT_CONFIG = {
     "output_dir": "~/Documents/resumes",
     "variant_filename": "",
     "max_pages": 2,
+    "core_skills": [],
     "skills_only": [],
     "off_surface": [],
     "do_not_write": [],
@@ -87,6 +88,9 @@ DEFAULT_CONFIG = {
     "noun_opening_allowlist": [],
     "banlist_allow": [],
     "latex_engine": "",
+    "sentence_max_words": 0,  # 0: the defaults below
+    "bullet_max_words": 0,
+    "summary_max_words": 0,
     "excluded_companies": [],
     "forbidden_sections": [],
     "misspelled": [],
@@ -124,6 +128,7 @@ BANLIST_LITERAL = re.compile(
     re.I,
 )
 # Density WARNs (never hard FAILs so existing base resumes don't unexpectedly break).
+# The defaults; sentence_max_words, bullet_max_words and summary_max_words in config.json override them.
 SENTENCE_MAX_WORDS = 45
 BULLET_MAX_WORDS = 60
 SUMMARY_MAX_WORDS = 75
@@ -824,6 +829,67 @@ def opens_with_verb(word, current):
                                                               or w[:-3] + "y" in PRESENT)))
 
 
+def word_limit(cfg, key, default):
+    """A word limit from config.json, or the default when it's unset or isn't a positive whole number."""
+    value = cfg.get(key) or default
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    record("WARN", "setup", f"{key} in config.json should be a whole number of words, not {value!r}: using {default}")
+    return default
+
+
+def repeated_in_summary(summary, bullets):
+    """What the summary says again in the bullets right below it: (figures, clauses). One headline
+    figure in both is normal, so figures count from two; a clause counts when nearly all of it recurs."""
+    figs = {a for a in atoms_of(units(summary) | counts(summary)) if not a.endswith("year")}
+    below = atoms_of(set().union(*(units(b) | counts(b) for b in bullets))) if bullets else set()
+    shared = sorted(figs & below)
+    words = [bullet_sig(METRIC.sub(" ", metric_src(b)), re.compile("(?!)"))[1] for b in bullets]
+    clauses = []
+    for c in re.split(r"[.;]\s+|,\s+(?:and\s+)?", plain(summary)):
+        w = bullet_sig(METRIC.sub(" ", metric_src(c)), re.compile("(?!)"))[1]
+        if len(w) >= 4 and any(len(w & b) / len(w) >= 0.75 for b in words):
+            clauses.append(c.replace("\\", "").strip(" ."))
+    return (shared if len(shared) > 1 else []), clauses
+
+
+# A level word that opens the summary; "Senior" is checked as a hard FAIL. Words that also name an
+# ordinary job ("Staff nurse", "Lead generation specialist", "Chief of staff") are left alone.
+LEVEL_OPENING = re.compile(
+    r"(?:(principal)(?!\s+investigator)|(staff)(?=\s+(?:[\w/-]+\s+){0,2}(?:engineer|developer|designer|scientist|"
+    r"architect|researcher)\b)|(lead)(?!\s+(?:gen|qualif))|(director)|(vice president|vp)|(head)(?=\s+of\b)"
+    r"|(chief)(?!\s+of\s+staff))\b", re.I)
+
+
+def level_above_title(summary, title):
+    """The level word a summary opens on when the role title above it doesn't carry it, or None."""
+    m = LEVEL_OPENING.match(summary.strip())
+    if not m:
+        return None
+    word = next(g for g in m.groups() if g)
+    same = r"vice president|vp" if word.lower() in ("vp", "vice president") else re.escape(word)
+    return None if re.search(rf"\b(?:{same})\b", title, re.I) else word
+
+
+NUMBER_WORDS = {w: n for n, w in enumerate(
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen".split(), 1)}
+_YEARS = r"(\d+|" + "|".join(NUMBER_WORDS) + r")\+?[`*]*[\s-]+(?:years?|yrs?)\b"
+
+
+def skill_years(text, skills):
+    """{skill: most years any one phrase gives it}: "7 years of SQL", "5 years running Go and
+    Python services", "Go (5 yrs)". A comma or a bracket ends the phrase the years belong to."""
+    t = " ".join(plain(metric_src(text)).replace("\\&", "&").split()).lower()
+    out = {}
+    for skill in skills:
+        name = r"(?<![a-z0-9])" + r"\s+".join(re.escape(w) for w in skill.lower().split()) + r"(?![a-z0-9])"
+        for rx in (_YEARS + r"[^,.;:()]{0,70}?" + name, name + r"[`*\s]*(?:[(:–—-]|for)?[`*\s]*" + _YEARS):
+            for m in re.finditer(rx, t):
+                n = NUMBER_WORDS.get(m.group(1)) or int(m.group(1))
+                out[skill.lower()] = max(n, out.get(skill.lower(), 0))
+    return out
+
+
 def unescaped_percent_after_figure(line):
     """True when a figure is followed by an unescaped %, which LaTeX reads as the start of a comment
     (so "40% growth" prints as "40"). A % after a figure inside a deliberate comment is not one."""
@@ -1019,6 +1085,10 @@ def main():
         for item in (cfg.get("misspelled") or [])
     ]
 
+    sentence_max = word_limit(cfg, "sentence_max_words", SENTENCE_MAX_WORDS)
+    bullet_max = word_limit(cfg, "bullet_max_words", BULLET_MAX_WORDS)
+    summary_max = word_limit(cfg, "summary_max_words", SUMMARY_MAX_WORDS)
+
     not_run = []  # checks this layout doesn't support, reported together at the end
     tex_path = os.path.abspath(a.tex)
     is_base = bool(base_path) and os.path.abspath(os.path.expanduser(base_path)) == tex_path
@@ -1142,13 +1212,20 @@ def main():
             "scope",
             f"summary opens 'Senior' under a title without it: '{plain(m.group(1))}'",
         )
+    above = level_above_title(summ0, plain(m.group(1))) if m else None
+    if above:
+        record(
+            "WARN",
+            "scope",
+            f"summary opens '{above}' under a title without it: '{plain(m.group(1))}' (match the title's level)",
+        )
     if summ0:
         sw = len(summ0.split())
-        if sw > SUMMARY_MAX_WORDS:
+        if sw > summary_max:
             record(
                 "WARN",
                 "density",
-                f"summary is {sw} words (target <= {SUMMARY_MAX_WORDS}; trim so bullets start high on page 1)",
+                f"summary is {sw} words (target <= {summary_max}; trim so bullets start high on page 1)",
             )
 
     # ---- sections cut from the base (config forbidden_sections) ----
@@ -1221,24 +1298,25 @@ def main():
         if parts > 1:
             record("FAIL", "shape", f"bullet {n}: {parts} participial clauses (max 1): {short}")
         bw = len(t.split())
-        if bw > BULLET_MAX_WORDS:
+        if bw > bullet_max:
             record(
                 "WARN",
                 "density",
-                f"bullet {n}: {bw} words (target <= {BULLET_MAX_WORDS}; trim or split to keep bullets scannable): {short}",
+                f"bullet {n}: {bw} words (target <= {bullet_max}; trim or split to keep bullets scannable): {short}",
             )
         for sent in re.split(r"(?<=[.])\s+(?=[A-Z])", t):
             sw = len(sent.split())
-            if sw > SENTENCE_MAX_WORDS:
+            if sw > sentence_max:
                 s_start = " ".join(sent.split()[:6])
                 record(
                     "WARN",
                     "density",
-                    f"bullet {n}: a {sw}-word sentence (over {SENTENCE_MAX_WORDS}; split into two crisp sentences): {s_start}…",
+                    f"bullet {n}: a {sw}-word sentence (over {sentence_max}; split into two crisp sentences): {s_start}…",
                 )
         if first_person(t):
             record("FAIL", "shape", f"bullet {n}: first person: {short}")
-        if PROCESS_END.search(t):
+        # "Cut onboarding 32% by partnering with sales": the outcome already led
+        if PROCESS_END.search(t) and not units(" ".join(t.split()[:12])):
             record("WARN", "shape", f"bullet {n}: ends on process, not an outcome: …{t[-70:]}")
         first = re.sub(r"^[^A-Za-z]*", "", t).split(" ")[0].lower().strip(",.")
         if any(t.startswith(prefix) for prefix in noun_allowlist):
@@ -1246,6 +1324,14 @@ def main():
         if first and not opens_with_verb(first, current):
             record("WARN", "shape", f"bullet {n}: opens with '{first}', not a "
                                     + ("verb" if current else "past-tense verb") + f": {short}")
+
+    figs, clauses = repeated_in_summary(summ0, [strip_label.sub("", it, count=1) for it in shape_items[:2]])
+    if figs:
+        record("WARN", "density", f"summary repeats figures from the first two bullets: {figs} (keep one at most: "
+                                  "say it once, and let the bullets carry the numbers)")
+    for c in clauses:
+        record("WARN", "density", f"summary clause repeated in the first two bullets: '{c}' (say it once: open the "
+                                  "bullet on what the summary leaves out, or cut the clause)")
 
     # ---- banlist (body prose: not the preamble, comments or the skills table) ----
     prose = re.sub(r"\\begin\{tabularx\}.*?\\end\{tabularx\}", "", body, flags=re.S)
@@ -1278,8 +1364,16 @@ def main():
 
     # ---- skills section stays inside the verified surface (bullet-craft.md, "The skills section") ----
     # off_surface catches the skills already ruled out; this catches the ones nobody recorded.
+    v_skills = skills_section(body)
+    core = [str(k).strip() for k in cfg.get("core_skills") or [] if str(k).strip()]
+    if core and v_skills.strip():
+        gone = [k for k in core if not mentions(tex_words(v_skills), k)]
+        record("FAIL" if gone else "PASS", "skills",
+               f"core skill(s) missing from the skills section (core_skills in config.json): {gone}" if gone
+               else "every core skill is in the skills section")
+    elif core:
+        not_run.append("core_skills (no Skills / Proficiencies heading)")
     if base_path and os.path.exists(base_path) and not is_base:
-        v_skills = skills_section(body)
         if not v_skills.strip():
             not_run.append("skills outside the base and evidence bank (no Skills / Proficiencies heading)")
         else:
@@ -1292,6 +1386,31 @@ def main():
                     "skill(s) in neither the base nor evidence-bank.md (confirm with the user, then add "
                     f"them to the bank's skills, or cut them): {unknown}",
                 )
+        # ---- a years claim on a skill it doesn't cover ("8 years of Go" when 5 of the 8 were Go) ----
+        base_tex = open(base_path, encoding="utf-8").read()
+        b_body = body_of(base_tex)
+        named = list(dict.fromkeys(a.lower() for a in skill_atoms(v_skills) + skill_atoms(skills_section(b_body))
+                                   + [str(k) for k in cfg.get("skills_only") or []]))
+        claimed = {}
+        for t in [summary] + shape_items:
+            for k, n in skill_years(t, named).items():
+                claimed[k] = max(n, claimed.get(k, 0))
+        on_record, total = {}, 0
+        b_texts = [summary_of(b_body), *items_of(accomplishment_body(b_body), bullet_macros(base_tex))]
+        for n in re.findall(_YEARS, " ".join(plain(b_body).split()).lower()):  # the whole page: any summary layout
+            total = max(total, NUMBER_WORDS.get(n) or int(n))
+        for t in [*b_texts, *bank_pos_text.splitlines()]:
+            for k, n in skill_years(t, list(claimed)).items():
+                on_record[k] = max(n, on_record.get(k, 0))
+        over = [f"{n} years of {k}" + (f" ({on_record[k]} recorded)" if k in on_record else "")
+                for k, n in claimed.items() if n > on_record.get(k, total - 1 if total else n)]  # none recorded: only the total is suspect
+        if over:
+            record(
+                "WARN",
+                "scope",
+                f"total or unrecorded years pinned to one skill: {over} (say what the years cover, or record the "
+                "skill's own years in evidence-bank.md)",
+            )
     for rx, why in do_not_write:
         dm = re.search(rx, flat_body, re.I)
         if dm:
@@ -1418,6 +1537,9 @@ def main():
     if not is_base:
         if not re.search(r"^%.*(?:Resume\.tex|base|https?://)", "\n".join(src.splitlines()[:6]), re.I | re.M):
             record("WARN", "render", "no lineage comment at the top of the .tex (base path, posting URL, date)")
+        if not re.search(r"^\s*%\s*Thread:\s*\S", src, re.I | re.M):
+            record("WARN", "thread", "no '% Thread:' comment at the top of the .tex: write the application's one "
+                                     "true argument before ordering bullets (SKILL.md step 4)")
         jd = os.path.join(d, "job_description.txt")
         if not os.path.exists(jd):
             record("WARN", "ats", "no job_description.txt in the folder")
@@ -1443,7 +1565,7 @@ GATE_WORDS = {
     "metadata": "PDF title", "ats": "applicant-tracking readability", "shape": "sentence style",
     "density": "bullet and summary length", "scope": "claims within your recorded scope",
     "evidence": "numbers and skills match your record", "spelling": "name spellings",
-    "tagline": "headline wording", "layout": "checks this layout can't run",
+    "tagline": "headline wording", "skills": "core skills kept", "thread": "the application's one-line argument", "layout": "checks this layout can't run",
 }
 SOURCE_ONLY = False
 

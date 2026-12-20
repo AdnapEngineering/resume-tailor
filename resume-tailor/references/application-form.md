@@ -31,6 +31,14 @@ instructions.
   separate request: if the user asks, draft from the evidence bank under
   the same ceilings, and keep every number, date and title identical to the
   tailored resume.
+- **Handing over to a cover letter skill.** When the form has a letter field
+  or written questions and the user has a skill for that, offer it in one line
+  ("The form has an optional cover letter. Want me to run <skill>?"). On a yes,
+  give it the company folder, the gated variant, `application_form.json` and
+  the variant's `% Thread:` line, so the letter argues the same case. If the
+  letter ends up leading with a different story, say so and offer to re-order
+  the resume to match. No such skill: draft it only if the user asks, as above.
+  In batch mode, report the forms and offer once for the whole set.
 - **Questions to answer by hand** (work authorization, sponsorship,
   compensation, licenses held, attestations): list them in the handoff,
   never answered.

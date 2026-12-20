@@ -93,6 +93,7 @@ Also record how each number was measured, whether it has a baseline (a relative 
   "output_dir": "/home/you/Documents/resumes",
   "variant_filename": "Your_Name_resume.tex",
   "max_pages": 2,
+  "core_skills": [],
   "skills_only": [],
   "off_surface": [],
   "do_not_write": [],
@@ -101,6 +102,9 @@ Also record how each number was measured, whether it has a baseline (a relative 
   "noun_opening_allowlist": [],
   "banlist_allow": [],
   "latex_engine": "",
+  "sentence_max_words": 45,
+  "bullet_max_words": 60,
+  "summary_max_words": 75,
   "excluded_companies": [],
   "forbidden_sections": [],
   "misspelled": [],
@@ -112,6 +116,7 @@ Also record how each number was measured, whether it has a baseline (a relative 
 | Key | What it does | Examples |
 |---|---|---|
 | `max_pages` | Page limit the gate enforces | `1` for early-career or US federal-style one-pagers, `2` otherwise |
+| `core_skills` | The skills every version of your resume must list, whatever the posting: **FAIL** if tailoring cuts one from the skills section. Keep it to the ones that define you | Software: `["Go", "PostgreSQL"]` · Nursing: `["CCRN", "Epic"]` · Sales: `["Salesforce", "MEDDICC"]` |
 | `skills_only` | Skills with light, coursework, or side-project exposure: allowed in the skills section and in a Projects section, **FAIL** in a work bullet or the summary | Software: `["Python", "Docker"]` · Nursing: `["Spanish (conversational)"]` · Marketing: `["SQL"]` |
 | `off_surface` | Things postings in your field ask for that you **don't** have: **FAIL** anywhere on the page | Software: `["Kubernetes", "Go"]` · Finance: `["CPA", "SAP"]` · Nursing: `["CCRN", "Cerner"]` · Sales: `["Gong"]` |
 | `do_not_write` | Regex + reason for overreaches and internal names: **FAIL** | `{"pattern": "\\bmanag(?:ed|ing) (?:a team|\\d+)\\b", "reason": "led the project, never managed people"}` |
@@ -120,6 +125,7 @@ Also record how each number was measured, whether it has a baseline (a relative 
 | `noun_opening_allowlist` | Bullet openings allowed to start with a noun | `["Solo backend owner"]` |
 | `banlist_allow` | Banned buzzwords your field uses literally (common terms like "leveraged buyout", "leverage ratio" and "dynamic pricing" already pass) | Finance: `["leverage"]` · Statistics: `["robust"]` |
 | `latex_engine` | Program that compiles your resume. Leave empty: the gate picks XeLaTeX or LuaLaTeX when the preamble loads `fontspec`, follows a `% !TEX program = ...` line, and uses `pdflatex` otherwise | `"lualatex"` |
+| `sentence_max_words`, `bullet_max_words`, `summary_max_words` | Length limits; going over is a WARN | `50` for `bullet_max_words` on a dense one-pager |
 | `excluded_companies` | Employers or industries the skill flags before working | `["Acme Defense"]` |
 | `forbidden_sections` | Section headings you've cut; **FAIL** if one comes back | `["Objective", "Core Competencies"]` |
 | `misspelled` | Extra owner-spelling checks | `{"pattern": "\\bQuickbooks\\b", "right": "QuickBooks"}` |

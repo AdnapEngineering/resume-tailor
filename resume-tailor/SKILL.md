@@ -32,10 +32,10 @@ gitignored `<repo>/.resume-tailor/` folder when initialized with `--local` (for
 workspace-sandboxed sessions where `~/.config` is read-only). Never write
 personal files into the `resume-tailor/` skill folder itself: it may be a public git checkout.
 - `config.json`: `base_resume`, `output_dir`, `variant_filename`,
-  `max_pages`, the scope lists (`skills_only`, `off_surface`,
+  `max_pages`, the scope lists (`core_skills`, `skills_only`, `off_surface`,
   `do_not_write`, `custom_scope_fails`, `tagline_parts`,
   `noun_opening_allowlist`, `banlist_allow`, `excluded_companies`, `forbidden_sections`,
-  `misspelled`), `accepted_warnings` (reviewed layout WARNs), and
+  `misspelled`), word limits, `accepted_warnings` (reviewed layout WARNs), and
   `layout_notes`, the hand upkeep the base layout needs. Read it first:
   it says where the user's files live and what the gate enforces.
 - `evidence-bank.md`: every claim the candidate can make, each with its
@@ -74,6 +74,7 @@ is the directory containing this `SKILL.md`, e.g. `resume-tailor/`):
   any format (LaTeX, `.docx`, PDF, Markdown, text).
 - [`scripts/check_variant.py`](./scripts/check_variant.py): the mechanical gates (step 8) and
   `--check-setup`.
+- [`scripts/bank.py`](./scripts/bank.py): prints the evidence bank by entry, and searches it (step 5).
 - [`scripts/check_application.py`](./scripts/check_application.py): reads the posting's application form
   (cover letter field, written questions) for step 10.
 - [`scripts/profile_bundle.py`](./scripts/profile_bundle.py): packs the profile, base resume and
@@ -169,12 +170,25 @@ gets no space. Read "or" lists literally: "Python or R" means having either
 one qualifies. Note the level the posting is hiring at (step 6, Level).
 Then write a one-sentence **thread** (`% Thread:` comment at the top of the
 variant `.tex`): the single true argument for why the candidate fits this
-role. Bullet order and summary framing follow that thread.
+role, and the one or two bank stories that prove it. Bullet order and summary
+framing follow that thread, those stories sit on page 1, and a cover letter
+starts from the same line: a resume and a letter that lead with different
+stories argue for two different people.
 
 **5. Map requirements to evidence** with the table in the evidence bank.
 Check the ceiling on every item before it touches a bullet. Requirements
 with no honest evidence become coverage gaps. Never cover one with a
-stretched bullet.
+stretched bullet. A short bank can be read whole; read a long one by entry:
+
+```bash
+python3 <skill>/scripts/bank.py                  # every entry, with its size
+python3 <skill>/scripts/bank.py --core           # skills, gaps, exclusions, requirement map
+python3 <skill>/scripts/bank.py "Billing" Acme   # entries by title or employer, in full
+python3 <skill>/scripts/bank.py --grep Epic SQL  # every mention; run before calling anything a gap
+```
+
+Read in full the entry behind every line you add or reword: its ceiling and
+`Do not write` lines are the point.
 
 **Triage every gap before calling it one.** The requirement→evidence table
 is an index, not the whole bank. Search the bank's claims, swap-in pool, and
@@ -238,8 +252,10 @@ nothing gets written to a file before the user approves. Format it as
      title's level. Don't attach a narrow specialty or secondary skill to
      the total years when only part of the tenure involved it.
   2. The headline scope sentence: the strongest 1–2 areas of ownership or
-     impact relevant to the posting — **say it once** (avoid repeating Bullet
-     1–2's exact metrics word-for-word right above them).
+     impact relevant to the posting — **say it once**. One headline figure may
+     appear here and in a bullet; a second one, or a clause Bullet 1 or 2
+     repeats, is a recap (the gate WARNs). Open that bullet on what the
+     summary leaves out.
   3. The differentiator: scope, leadership, standards or tools from the
      evidence bank that set the candidate apart. It's the seniority signal,
      so don't cut it for keywords.
@@ -261,16 +277,18 @@ nothing gets written to a file before the user approves. Format it as
   without inventing tools, inflating verbs, or dropping metrics. Keep bullets
   scannable (`check_variant.py` WARNs over 60 words/bullet or 45 words/sentence).
   Name the bullets that should stay as they are, and explain each rewrite.
-- **Bullets that end on process.** A bullet's last clause is its outcome:
-  a metric, scale, quality, reliability, or what it enabled. Flag any bullet
-  that ends on collaboration or process ("partnered with cross-functional
+- **Every bullet shows an outcome:** a metric, scale, quality, reliability,
+  or what it enabled, up front when you write or reword the bullet
+  (`bullet-craft.md`, "Register"). Flag any bullet that carries only
+  collaboration or process ("partnered with cross-functional
   teams in weekly syncs"), or whose only result is context (a revenue or
   scale figure the candidate didn't drive). Re-point it to a verified
   outcome from the bank. If the bank has none, list it as an open question;
   never estimate one.
 - **Skills section.** Re-order, swap, and relabel within the evidence
-  bank's verified skills (rules in `bullet-craft.md`). Anything outside it
-  is a base-resume proposal.
+  bank's verified skills (rules in `bullet-craft.md`). `core_skills` stay on
+  every variant: re-order them, never cut one. Anything outside the verified
+  skills is a base-resume proposal.
 - **Coverage report.** List the posting's top requirements, mark which now
   have a matching line, and surface every missing requirement honestly:
   - **Asks / possible unrecorded evidence** come first, each as a short question
@@ -330,7 +348,8 @@ cp "$BASE" "./$VARIANT"
 #                       a keyword left as a coverage gap goes in as "# gap: <keyword>",
 #                       an unanswered ask as "# ask: <keyword>" (step 5 triage),
 #                       a base figure the user approved leaving out as "# drop: <metric>"
-# add a lineage comment at the top of the .tex: base path, posting URL, date
+# add two comments at the top of the .tex: lineage (base path, posting URL, date)
+#                       and "% Thread: <the step 4 sentence>"
 # apply the approved edits with Edit, one section at a time, then
 # apply each of the config's layout_notes (e.g. move the page-break marker
 # to follow the bullets that moved), then:
@@ -413,6 +432,8 @@ for what each result means and what to do when the form can't be read. Two
 rules hold either way:
 - **Report, don't write.** List the cover letter field and each written
   question (exact text) in the handoff. Writing them is a separate request.
+  If the form wants writing and a cover letter skill is among your available
+  skills, offer to run it; start it only on the user's yes.
 - **Questions to answer by hand** (work authorization, sponsorship,
   compensation, licenses held, attestations): list them in the handoff,
   never answered.
