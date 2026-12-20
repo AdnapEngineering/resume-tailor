@@ -989,6 +989,186 @@ class TestGate(Base):
         self.assertTrue(any("omitted in approved drop" in l for l in lines(r2.stdout, "PASS")))
 
 
+class TestGateAcrossCareers(Base):
+    """Wording, figures and layouts the gate once misread. --source-only, so no LaTeX is needed."""
+
+    BASE = os.path.join(TEMPLATES, "Classic_Resume.tex")
+
+    def check(self, *edits, src=None, bank=None, **config):
+        """Gate a variant of the base with (old, new) edits applied."""
+        base = os.path.join(self.tmp, "Base_Resume.tex")
+        src = src or read(self.BASE)
+        write(base, src)
+        os.makedirs(self.home, exist_ok=True)
+        write(os.path.join(self.home, "config.json"), json.dumps({"base_resume": base, **config}))
+        write(os.path.join(self.home, "evidence-bank.md"), bank or "")
+        for old, new in edits:
+            self.assertIn(old, src)
+            src = src.replace(old, new, 1)
+        var = os.path.join(self.tmp, "variant.tex")
+        write(var, src)
+        kw = os.path.join(self.tmp, "keywords.txt")
+        extra = ["--keywords", kw] if os.path.exists(kw) else []
+        r = run("check_variant.py", var, "--base", base, "--source-only", *extra, home=self.home, cwd=self.tmp)
+        self.assertEqual(r.stderr, "")
+        return "\n".join(lines(r.stdout, "FAIL")), "\n".join(lines(r.stdout, "WARN")), r.stdout
+
+    def test_changed_figures_fail_whatever_their_unit(self):
+        src = read(os.path.join(TEMPLATES, "Sidebar_Resume.tex"))
+        for old, new, was in (
+            ("850ms to 190ms", "850ms to 90ms", "190ms"),
+            ("a 4TB shipments", "a 40TB shipments", "4TB"),
+            ("from 6 hours to 70 minutes", "from 6 hours to 7 minutes", "70minutes"),
+            ("Moved 14 services", "Moved 40 services", "14 became 40"),  # a plain count
+            ("40M+ events per day with", "400M+ events per day with", "40M+ became 400M+"),  # 40M+ stays in the summary
+        ):
+            with self.subTest(new):
+                fails, _, _ = self.check((old, new), src=src)
+                self.assertIn(was, fails)
+        money = read(self.BASE).replace("negotiating SLA credits", "growing savings 2.3x to €3M and £400K through SLA credits")
+        fails, _, _ = self.check(("2.3x to €3M and £400K", "5x to €9M and £900K"), src=money)
+        for was in ("2.3x", "€3M", "£400K"):
+            self.assertIn(was, fails)
+
+    def test_a_count_left_out_warns_and_can_be_approved(self):
+        edit = ("Replaced 14 manual Monday spreadsheets", "Replaced manual Monday spreadsheets")
+        fails, warns, _ = self.check(edit)
+        self.assertEqual(fails, "")
+        self.assertIn("count(s) left out of a kept line: ['14']", warns)
+        write(os.path.join(self.tmp, "keywords.txt"), "Salesforce\n# drop: 14\n")
+        fails, warns, out = self.check(edit)
+        self.assertNotIn("left out", fails + warns)
+        self.assertIn("omitted in approved drop (# drop:): ['14']", out)
+        # "9,000+" approves that figure, not a stray 9 or 000
+        write(os.path.join(self.tmp, "keywords.txt"), "Salesforce\n# drop: 14,000+\n")
+        self.assertIn("['14']", self.check(edit)[1])
+
+    def test_a_reworded_figure_is_the_same_figure(self):
+        src = read(os.path.join(TEMPLATES, "Sidebar_Resume.tex"))
+        fails, warns, _ = self.check(("replacing a 15-minute polling job", "replacing a job that polled every 15 minutes"),
+                                     ("from 40 minutes to 8 minutes", "from 40 to 8 minutes"), src=src)
+        self.assertNotIn("evidence", fails + warns)
+
+    def test_new_figures_match_the_bank_whole(self):
+        edit = ("late shipments 16\\%", "late shipments 16\\% and damage claims 5\\% across 3 depots")
+        _, warns, _ = self.check(edit, bank="- **Claim:** Cut errors 45% in 13 depots.\n")
+        self.assertIn("['3', '5%']", warns)  # 45% doesn't record 5%, nor 13 a 3
+        _, warns, _ = self.check(edit, bank="- **Claim:** Cut damage claims ~5% in 3 depots.\n")
+        self.assertNotIn("neither the base nor", warns)
+
+    def test_numbers_that_name_things_are_not_counts(self):
+        cv = load_script_module("check_variant", "check_variant.py")
+        for text, expect in (
+            ("Closed SOC 2 Type II findings for 5 APIs on Python 3.12 in 2024", {"5"}),
+            ("Passed Series 7, then ran 24/7 coverage from 7 a.m. for 9 B2B clients", {"9"}),
+            ("Taught grade 5 math to 28 students in a K-12 school", {"28"}),
+            ("Cleared 2 510(k) submissions under ISO 13485", {"2"}),
+            ("Built HL7 and S3 feeds. Trained 12 nurses on Sev-2 triage", {"12"}),
+            ("Ranked 2nd of 14 reps", {"2nd", "14"}),
+        ):
+            with self.subTest(text):
+                self.assertEqual(cv.counts(text) | cv.units(text), expect)
+
+    def test_roman_numeral_is_not_first_person(self):
+        fails, _, _ = self.check(("across 4 regional hubs", "across 4 Level I trauma centers"),
+                                 ("Standardized vendor", "Supported a Title I school and standardized vendor"))
+        self.assertEqual(fails, "")
+        for pronoun in ("at Acme I managed", "where I owned", "improved our"):
+            with self.subTest(pronoun):
+                fails, _, _ = self.check(("across 4 regional hubs", f"across 4 regional hubs {pronoun} routing"))
+                self.assertIn("first person", fails)
+
+    def test_ing_nouns_in_a_list_are_not_clauses(self):
+        fails, _, _ = self.check(("sales, solutions, and support", "sales, marketing, engineering, staffing and support"))
+        self.assertEqual(fails, "")
+        fails, _, _ = self.check(("cutting median", "training 12 managers, cutting median"))
+        self.assertIn("2 participial clauses", fails)
+
+    def test_terms_of_art_pass_the_banlist(self):
+        self.assertEqual(self.check(("Standardized vendor", "Modeled leverage ratios for a leveraged buyout and standardized vendor"))[0], "")
+        buzz = ("Standardized vendor", "Leveraged robust vendor")
+        self.assertIn("banlist hits: ['leveraged', 'robust']", self.check(buzz)[0])
+        self.assertIn("banlist hits: ['leveraged']", self.check(buzz, banlist_allow=["Robust"])[0])
+
+    def test_skills_only_terms_may_appear_in_personal_projects_only(self):
+        def section(name):
+            return ("\\sectionhead{Education}", "\\sectionhead{" + name + "}\n\\begin{itemize}\n\\item Built a recall "
+                    "alert site in Python.\n\\end{itemize}\n\\sectionhead{Education}")
+        self.assertNotIn("skills-only", self.check(section("Projects"), skills_only=["Python"])[0])
+        self.assertIn("skills-only term(s)", self.check(section("Client Projects"), skills_only=["Python"])[0])
+        self.assertIn("skills-only term(s)", self.check(("in SQL and Tableau", "in Python"), skills_only=["Python"])[0])
+
+    def test_present_tense_only_under_a_current_role(self):
+        _, warns, _ = self.check(("Rebuilt the implementation", "Manage the implementation"),
+                                 ("Led the 6-team", "Oversee the 6-team"), ("Replaced 14", "Hit 14"))
+        self.assertNotIn("opens with", warns)
+        _, warns, _ = self.check(("Tracked carrier", "Track carrier"))  # Harborview ended in 2021
+        self.assertIn("opens with 'track', not a past-tense verb", warns)
+        _, warns, _ = self.check(("Rebuilt the implementation", "Sole owner of the implementation"))
+        self.assertIn("opens with 'sole', not a verb", warns)
+
+    def test_current_role_is_read_in_other_layouts(self):
+        cv = load_script_module("check_variant", "check_variant.py")
+        jake = read(os.path.join(FIXTURES, "jake_style.tex"))
+        self.assertEqual([c for _, c in cv.role_items(cv.body_of(jake), cv.bullet_macros(jake))], [True, True])
+        nested = ("\\section{Experience}\\begin{itemize}\\item Acme, 2021 -- Present\\begin{itemize}\\item Run A\\end{itemize}"
+                  "\\item Beta, 2018 -- 2021\\begin{itemize}\\item Ran B\\end{itemize}\\end{itemize}"
+                  "\\section{Projects}\\begin{itemize}\\item Built C\\end{itemize}")
+        roles = dict(cv.role_items(nested))
+        self.assertEqual((roles["Run A"], roles["Ran B"], roles["Built C"]), (True, False, False))
+
+    def test_replacement_wording_on_a_do_not_write_line_is_not_blocked(self):
+        cv = load_script_module("check_variant", "check_variant.py")
+        bank = os.path.join(self.tmp, "bank.md")
+        for line, blocked in (
+            ('"managed the team"; write "Led the cutover" instead.', ["managed the team"]),
+            ('"cut 78%." Write "cut 45%" or "nearly half" instead.', ["cut 78%"]),
+            ('"sole owner," use "co-owner"', ["sole owner"]),
+            ('"owned it" (say "supported it")', ["owned it"]),
+            ('"led it" \u2192 "helped lead it"', ["led it"]),
+            ('"team lead". Never use "Project Chimera"', ["team lead", "Project Chimera"]),
+            ('"managed the ICU" or say "I ran it"', ["managed the ICU", "I ran it"]),
+        ):
+            with self.subTest(line):
+                write(bank, f"- **Do not write:** {line}\n")
+                self.assertEqual(cv.parse_evidence_bank(bank)[1], blocked)
+
+    def test_engine_follows_the_layout(self):
+        cv = load_script_module("check_variant", "check_variant.py")
+        plain_tex = "\\documentclass{article}\n\\begin{document}x\\end{document}"
+        fontspec = plain_tex.replace("\n", "\n\\usepackage{fontspec}\n", 1)
+        with mock.patch.object(cv.shutil, "which", lambda t: "/bin/" + t):
+            self.assertEqual(cv.latex_engine(plain_tex, self.tmp), "pdflatex")
+            self.assertEqual(cv.latex_engine(fontspec, self.tmp), "xelatex")
+            self.assertEqual(cv.latex_engine(fontspec, self.tmp, {"latex_engine": "lualatex"}), "lualatex")
+            self.assertEqual(cv.latex_engine("% !TEX program = lualatex\n" + plain_tex, self.tmp), "lualatex")
+            self.assertEqual(cv.latex_engine(plain_tex.replace("\n", "\n%\\usepackage{fontspec}\n", 1), self.tmp), "pdflatex")
+            write(os.path.join(self.tmp, "my-cv.cls"), "\\RequirePackage{fontspec}")
+            self.assertEqual(cv.latex_engine(plain_tex.replace("article", "my-cv"), self.tmp), "xelatex")
+        with mock.patch.object(cv.shutil, "which", lambda t: "/bin/lualatex" if t == "lualatex" else None):
+            self.assertEqual(cv.latex_engine(fontspec, self.tmp), "lualatex")
+
+    def test_missing_engine_says_what_to_do(self):
+        tex = os.path.join(self.tmp, "cv.tex")
+        write(tex, "\\documentclass{article}\\usepackage{fontspec}\\begin{document}x\\end{document}")
+        r = run("check_variant.py", tex, home=self.home, cwd=self.tmp, extra_env={"PATH": self.tmp})
+        fails = "\n".join(lines(r.stdout, "FAIL"))
+        self.assertIn("compiles with xelatex, which isn't installed here", fails)
+        self.assertIn("--no-compile", fails)
+
+    @needs_tex
+    def test_fontspec_resume_with_month_name_dates_compiles_and_gates(self):
+        if not (shutil.which("xelatex") or shutil.which("lualatex")):
+            self.skipTest("no XeLaTeX or LuaLaTeX")
+        tex = os.path.join(self.tmp, "Lee_Park_Resume.tex")
+        write(tex, read(os.path.join(FIXTURES, "jake_style.tex"))
+              .replace("\\usepackage{hyperref}", "\\usepackage{fontspec}\n\\usepackage{hyperref}")
+              .replace("05/2022 - Present", "May 2022 -- Present"))
+        r = run("check_variant.py", tex, "--base", tex, home=self.home, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:])
+        self.assertIn("month-name date range with an en-dash", "\n".join(lines(r.stdout, "WARN")))
+
+
 class TestProfileBundle(Base):
     """profile_bundle.py: a profile carried out of one session and into another (no LaTeX needed)."""
 

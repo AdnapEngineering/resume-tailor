@@ -21,7 +21,8 @@ user approves also hands back the profile bundle
 | 5 Verify | the gate result on the base | fix, or accept (with the reason)? |
 
 1. **Tools.** Run `python3 <skill>/scripts/check_variant.py --check-setup`.
-   If `pdflatex`, `pdfinfo` or `pdftotext` is missing:
+   If the LaTeX engine (`pdflatex`, or XeLaTeX / LuaLaTeX for a base that loads
+   `fontspec`), `pdfinfo` or `pdftotext` is missing:
    - **On the user's computer:** offer the repo's one-step installer, which
      asks before each install: `sh setup.sh` (macOS, Linux, WSL) or
      `powershell -ExecutionPolicy Bypass -File setup.ps1` (Windows), run from
@@ -94,8 +95,8 @@ user approves also hands back the profile bundle
    checkpoint, show the PDF next to the original and list every change from
    the original, however small, for the user to approve: reworded text,
    merged or split lines, dropped icons, and the one change the gate
-   requires (date ranges with a plain `-`, since an en-dash breaks some ATS
-   imports).
+   asks for (date ranges with a plain `-`, since an en-dash breaks some ATS
+   imports: a FAIL on numeric ranges, a WARN on `May 2022 – Present`).
    If the layout still needs upkeep a variant must repeat by hand (a manual
    page break between column blocks, a fixed-height box that holds only so
    many lines), write it into `layout_notes` in `config.json` (one plain
@@ -110,7 +111,8 @@ user approves also hands back the profile bundle
    **Ceiling** and **Do not write** lines, replacing the TODOs—put exact
    forbidden phrases in double quotes on **Do not write** (e.g. `"managed a team
    of 3"`, `"Project Chimera"`) so `check_variant.py` mechanically blocks them
-   straight from `evidence-bank.md`. For each employer, also ask if there are
+   straight from `evidence-bank.md`. The right wording may follow on the same line
+   after *write* or *use* (`"managed the unit"; write "led the go-live"`); it isn't blocked. For each employer, also ask if there are
    real projects, metrics, tools, or responsibilities that didn't fit on the
    base resume, and record them under `Off-resume evidence (swap-in pool)` (or
    under that employer) with the same Claim / Ceiling / Do-not-write lines so

@@ -76,7 +76,7 @@ python3 resume-tailor/scripts/init_profile.py --resume ~/Documents/resumes/Your_
 
 This is the step that keeps every tailored version honest. For each bullet in `evidence-bank.md`, replace the TODOs with:
 - **Ceiling:** the strongest honest verb and boundary. *"Led the Epic go-live on my unit; the hospital-wide rollout was the informatics team's."* *"Closed the account; the SE ran the technical evaluation."* *"Built the forecast model; the CFO owned the plan."*
-- **Do not write:** exact overreaches or internal names to block, in double quotes so `check_variant.py` enforces them mechanically: `"managed the unit"`, `"sole owner of the $2M deal"`, `"Project Chimera"`.
+- **Do not write:** exact overreaches or internal names to block, in double quotes so `check_variant.py` enforces them mechanically: `"managed the unit"`, `"sole owner of the $2M deal"`, `"Project Chimera"`. You can quote the right wording on the same line after *write* or *use*, and it isn't blocked: `"managed the unit"; write "led the go-live on my unit"`.
 
 Also record how each number was measured, whether it has a baseline (a relative lift with no baseline stays "cut X 45%", never "from A to B"), and any **off-resume projects or metrics** under `Off-resume evidence (swap-in pool)` so tailored variants can swap them in when a posting asks for them.
 
@@ -99,6 +99,8 @@ Also record how each number was measured, whether it has a baseline (a relative 
   "custom_scope_fails": [],
   "tagline_parts": [],
   "noun_opening_allowlist": [],
+  "banlist_allow": [],
+  "latex_engine": "",
   "excluded_companies": [],
   "forbidden_sections": [],
   "misspelled": [],
@@ -110,12 +112,14 @@ Also record how each number was measured, whether it has a baseline (a relative 
 | Key | What it does | Examples |
 |---|---|---|
 | `max_pages` | Page limit the gate enforces | `1` for early-career or US federal-style one-pagers, `2` otherwise |
-| `skills_only` | Skills with light, coursework, or side-project exposure: allowed in the skills section, **FAIL** in a bullet or the summary | Software: `["Python", "Docker"]` · Nursing: `["Spanish (conversational)"]` · Marketing: `["SQL"]` |
+| `skills_only` | Skills with light, coursework, or side-project exposure: allowed in the skills section and in a Projects section, **FAIL** in a work bullet or the summary | Software: `["Python", "Docker"]` · Nursing: `["Spanish (conversational)"]` · Marketing: `["SQL"]` |
 | `off_surface` | Things postings in your field ask for that you **don't** have: **FAIL** anywhere on the page | Software: `["Kubernetes", "Go"]` · Finance: `["CPA", "SAP"]` · Nursing: `["CCRN", "Cerner"]` · Sales: `["Gong"]` |
 | `do_not_write` | Regex + reason for overreaches and internal names: **FAIL** | `{"pattern": "\\bmanag(?:ed|ing) (?:a team|\\d+)\\b", "reason": "led the project, never managed people"}` |
 | `custom_scope_fails` | Like `do_not_write`, with your own gate name | `{"pattern": "\\bBash\\b(?! \\(scripting\\))", "gate": "scope", "reason": "write Bash (scripting)"}` |
 | `tagline_parts` | Approved middle parts of the 3-part tagline; others get a WARN | `["Patient Education", "Quality Improvement"]`, `["Pipeline Generation", "Enterprise Negotiation"]` |
 | `noun_opening_allowlist` | Bullet openings allowed to start with a noun | `["Solo backend owner"]` |
+| `banlist_allow` | Banned buzzwords your field uses literally (common terms like "leveraged buyout", "leverage ratio" and "dynamic pricing" already pass) | Finance: `["leverage"]` · Statistics: `["robust"]` |
+| `latex_engine` | Program that compiles your resume. Leave empty: the gate picks XeLaTeX or LuaLaTeX when the preamble loads `fontspec`, follows a `% !TEX program = ...` line, and uses `pdflatex` otherwise | `"lualatex"` |
 | `excluded_companies` | Employers or industries the skill flags before working | `["Acme Defense"]` |
 | `forbidden_sections` | Section headings you've cut; **FAIL** if one comes back | `["Objective", "Core Competencies"]` |
 | `misspelled` | Extra owner-spelling checks | `{"pattern": "\\bQuickbooks\\b", "right": "QuickBooks"}` |

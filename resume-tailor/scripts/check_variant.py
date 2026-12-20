@@ -18,17 +18,16 @@ Usage:
                  Lines starting with # are skipped; "# gap: X" records a JD keyword
                  with no evidence (a coverage gap), "# ask: X" one that may be real
                  but unrecorded (a question for the candidate), "# drop: X" a base
-                 metric intentionally omitted with an approved bullet cut, and the
-                 report lists each
+                 figure the candidate approved leaving out, and the report lists each
   --config       path to config.json (default: <profile>/config.json)
-  --no-compile   skip pdflatex (use the existing PDF next to the .tex, e.g. one compiled
+  --no-compile   skip LaTeX (use the existing PDF next to the .tex, e.g. one compiled
                  in Overleaf and saved as <name>.pdf beside the .tex)
   --source-only  no LaTeX in this session: run only the checks that read the .tex
                  (wording, scope, metrics, spelling; keywords against the .tex text) and
                  list the PDF checks as NOT CHECKED. Compile elsewhere, put the PDF next
                  to the .tex, and rerun with --no-compile for the full gate
   --max-pages    maximum allowed PDF page count (overrides config.json max_pages)
-  --check-setup  verify system tools (pdflatex, pdfinfo, pdftotext), config.json,
+  --check-setup  verify system tools (the LaTeX engine, pdfinfo, pdftotext), config.json,
                  base_resume, and how much of evidence-bank.md is still TODO
 
 Exit code 0 = all hard gates pass, 1 = at least one FAIL (a --source-only pass says
@@ -86,6 +85,8 @@ DEFAULT_CONFIG = {
     "custom_scope_fails": [],
     "tagline_parts": [],
     "noun_opening_allowlist": [],
+    "banlist_allow": [],
+    "latex_engine": "",
     "excluded_companies": [],
     "forbidden_sections": [],
     "misspelled": [],
@@ -113,6 +114,15 @@ BANLIST = [
     "world-class", "synergy", "synergies", "proven track record", "results-driven",
     "dynamic", "innovative", "best-in-class", "drove impact", "move the needle",
 ]
+# Terms of art that contain a banned word: the literal meaning, not the buzzword.
+# Anything else a field uses literally goes in banlist_allow in config.json.
+BANLIST_LITERAL = re.compile(
+    r"\bleveraged\s+(?:buy-?outs?|finance|loans?|lending|recapitali[sz]ations?|etfs?)\b"
+    r"|\b(?:operating|financial|net)\s+leverage\b|\bleverage\s+(?:ratios?|covenants?)\b"
+    r"|\bdynamic\s+(?:pricing|programming|range|scheduling)\b"
+    r"|\brobust\s+(?:standard\s+errors?|regressions?|statistics|optimi[sz]ation|control)\b",
+    re.I,
+)
 # Density WARNs (never hard FAILs so existing base resumes don't unexpectedly break).
 SENTENCE_MAX_WORDS = 45
 BULLET_MAX_WORDS = 60
@@ -130,7 +140,35 @@ IRREGULAR = {
     "grew", "caught", "brought", "taught", "won", "held", "kept", "shipped", "split",
     "spun", "began", "chose", "found", "gave", "met", "put", "sent", "shot", "sold",
     "oversaw", "rewrote",
+    "beat", "became", "bid", "bore", "bought", "broadcast", "broke", "cast", "cowrote", "dealt",
+    "drew", "fed", "felt", "flew", "forecast", "foresaw", "fought", "got", "hit", "knew", "laid",
+    "left", "lent", "let", "lit", "lost", "meant", "outbid", "outgrew", "outsold", "overcame",
+    "overtook", "paid", "quit", "read", "rebid", "redid", "redrew", "remade", "reset", "resold",
+    "rode", "rose", "said", "sang", "sat", "saw", "shrank", "sought", "spent", "spoke", "spread",
+    "stood", "strove", "struck", "swam", "swept", "swung", "thought", "threw", "told", "undertook",
+    "underwent", "underwrote", "upheld", "withdrew", "withheld", "wove",
 }
+# Verbs that open a bullet in the present tense, accepted only under a role that is still running.
+PRESENT = set("""
+    accelerate achieve act adapt administer advise advocate align analyze answer apply architect arrange
+    assemble assess assign assist audit author automate balance bill brief bring budget build buy calculate
+    calibrate care carry chair champion check clean close coach collaborate collect communicate compile
+    complete compose conduct configure consult contribute control convert coordinate counsel create
+    cultivate curate cut debug define deliver deploy design develop diagnose direct dispense document
+    draft draw drive earn edit educate enable enforce engineer ensure establish estimate evaluate examine
+    execute expand facilitate file forecast forge formulate foster fulfill generate grade grow guide handle
+    head help hire host identify implement improve increase influence inform inspect install instruct
+    integrate interpret interview investigate keep launch lead liaise lift lower maintain make manage map
+    measure mediate mentor migrate model moderate modernize monitor negotiate obtain onboard operate
+    optimize order orchestrate organize originate outline overhaul oversee own partner perform pilot pitch
+    plan position prepare present prevent price process procure produce program promote propose prospect
+    protect provide publish purchase qualify raise rebuild reconcile record recruit redesign reduce refine
+    renew repair replace report represent research resolve respond restore review revise run safeguard scale
+    schedule screen secure select sell serve service set shape ship source speak specify staff standardize
+    steer streamline strengthen structure supervise supply support survey sustain synthesize tailor teach
+    test track train transform translate transport treat triage troubleshoot tune tutor underwrite unify
+    update upgrade validate verify visit win work write
+""".split())
 METRIC = re.compile(
     r"(?:p\d{2}\s*[A-Za-z]*\s*[−-]\s*\d+(?:\.\d+)?\s*s)"          # p99 −0.5s
     r"|(?:~?\d+(?:\.\d+)?\s*\\?%\s*(?:→|\\to|\$\\rightarrow\$|->)\s*~?\d+(?:\.\d+)?\s*\\?%)"  # 40%→80%
@@ -147,15 +185,37 @@ METRIC = re.compile(
     r"|(?:\d+-team)"                                             # 6-team department
     r"|(?:sub-\d+-minute)"                                       # sub-30-minute
     r"|(?:\d+-(?:engineer|person|people|member|bed|store|site|seat|state|country)s?)"  # 10-person team
-    r"|(?:~?\\?\$\s?\d+(?:[.,]\d+)*\s?(?:[KMB]|million|billion)?\+?)"  # $4.2M+, \$1.2 million
+    r"|(?:~?\\?[$€£¥₹]\s?\d+(?:[.,]\d+)*\s?(?:(?:[KkMmB]|MM|mm|bn)\b|million|billion)?\+?)"  # $4.2M+, \$1.2 million, €3m
+    r"|(?:(?<![\w.,])(?!40[13][KkBb]\b)~?\d+(?:[.,]\d+)*(?:(?:[KkMB]|MM|bn)\b|\s(?:thousand|million|billion)\b)\+?)"  # 40M+, 10k, 3 million
+    r"|(?:(?<![\w.,])~?\d+(?:\.\d+)?\s?(?:ms|µs|KB|MB|GB|TB|PB)\b)"      # 850ms, 4TB
+    r"|(?:(?<![\w.,])~?\d+(?:\.\d+)?(?:x\b|×))"                           # 2.3x
+    r"|(?:(?<![\w.,])~?\d+(?:\.\d+)?\+?(?:-|\s+(?:business\s+)?)(?:second|minute|hour|day|week|month|quarter)s?\b)"  # 12 hours, 15-minute
+    r"|(?:\b1:(?!1\b|\d+\s?[ap]\.?m)\d+)"                      # 1:4 nurse-to-patient ratio
+    r"|(?:GPA:?\s*\d\.\d+)|(?:\d\.\d+\s*GPA)"                 # GPA 3.8
     r"|(?:~?\d{1,3}(?:,\d{3})+\+?)"                              # 4,000+
     r"|(?:~?\d+(?:\.\d+)?\+?\s*\\?%)"                            # 45%, ~30%
     r"|(?:\d+\+(?:/wk)?)"                                        # 500+/wk
 )
+# A plain count (14 services, 6 queries, 22 suppliers, ranked 1st, #2). Letters, slashes, dots and hyphens
+# on either side make it part of a name or a date instead (S3, HL7, 24/7, 06/2019, Sev-2, 510(k), 7 a.m.).
+COUNT = re.compile(
+    r"(?<![\w.,:/$€£¥₹–-])#?\d+(?:[.,]\d+)*(?:st|nd|rd|th)?\+?"
+    r"(?![\w%(/:]|[.,]\d|\s?[ap]\.?m\b|[- ]party\b)"
+)
+# lowercase words that number a thing rather than count it: level 2, grade 5, phase 3
+NUMBERED = {"class", "form", "grade", "grades", "level", "levels", "part", "phase", "priority", "room", "section",
+            "series", "severity", "stage", "step", "tier", "title", "type", "unit", "version"}
 ASCII_DATES = re.compile(
     r"\b(?:19|20)\d\d\s*[–—]|[–—]\s*(?:\d\d/)?(?:(?:19|20)\d\d\b|Present\b)",
     re.I,
 )
+# "May 2022 – Present": a month-name range with an en-dash, as many LaTeX resumes print it
+_MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?"
+          r"|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?")
+MONTH_RANGE = re.compile(rf"\b{_MONTH}\s+(?:19|20)\d\d\s*–\s*(?:{_MONTH}\s+(?:19|20)\d\d|Present|Current)\b", re.I)
+# a role that is still running: "04/2023 - Present", "since 2021"
+CURRENT_ROLE = re.compile(
+    r"(?:[-–—]|\bto)\s*(?:present|current|now|ongoing|today)\b|\bsince\s+(?:[a-z]+\.?\s+|\d\d/)?(?:19|20)\d\d\b", re.I)
 # a role's date range as printed (06/2019 - 04/2021, 2019 - Present): marks a role header line
 DATE_RANGE = re.compile(r"\b(?:\d\d/)?(?:19|20)\d\d\s*[-–—]\s*(?:(?:\d\d/)?(?:19|20)\d\d\b|Present\b)", re.I)
 PROCESS_END = re.compile(
@@ -260,7 +320,10 @@ def check_setup(cfg):
     else:
         record("FAIL", "setup", f"no config.json in {profile_dir()}; {fix}")
 
-    for tool in ("pdflatex", "pdfinfo", "pdftotext"):
+    base = os.path.expanduser(cfg.get("base_resume") or "")
+    base_src = open(base, encoding="utf-8").read() if base and os.path.exists(base) else ""
+    engine = latex_engine(base_src, os.path.dirname(base), cfg)
+    for tool in (engine, "pdfinfo", "pdftotext"):
         found = shutil.which(tool)
         record(
             "PASS" if found else "FAIL",
@@ -270,10 +333,9 @@ def check_setup(cfg):
                                              "--source-only and compile in Overleaf)",
         )
 
-    base = os.path.expanduser(cfg.get("base_resume") or "")
-    if base and os.path.exists(base):
+    if base_src:
         record("PASS", "setup", f"base_resume found: {base}")
-        check_latex_packages(open(base, encoding="utf-8").read())
+        check_latex_packages(base_src)
     else:
         record("FAIL", "setup", f"base_resume not found at '{base}' (set base_resume in config.json)")
 
@@ -343,19 +405,36 @@ def label_re(macros=()):
     return re.compile(r"^\s*(?:" + "|".join(alts) + r")\s*", re.S)
 
 
-def items_of(body, macros=()):
+def role_items(body, macros=()):
+    """[(bullet, under a role that is still running)]. The dates between two bullet
+    lists belong to the roles the next list describes (stacked titles share one list)."""
     alts = [r"\\item\b"] + [rf"\\{re.escape(n)}\b" for n in macros]
-    parts = re.split("|".join(alts), body)[1:]
+    parts = re.split("|".join(alts), body)
+    ends = r"\\end\{itemize\}|\\begin\{itemize\}|\\resumeItemListEnd|\\resumeItemListStart"
+    current = bool(CURRENT_ROLE.search(last_section(parts[0])))
     out = []
-    for p in parts:
-        p = re.split(r"\\end\{itemize\}|\\begin\{itemize\}|\\resumeItemListEnd|\\resumeItemListStart", p)[0]
-        p = p.strip()
+    for part in parts[1:]:
+        cut = re.search(ends, part)
+        p = (part[:cut.start()] if cut else part).strip()
         if p.startswith("{") and p.endswith("}"):
             p = p[1:-1]  # \resumeItem{...}
         p = " ".join(p.split())
         if p and not re.fullmatch(r"\[[^\]]*\]", p):
-            out.append(p)
+            out.append((p, current))
+        # dates sit after a list that ends, or in an \item that opens a list of its own
+        header = "" if not cut else part[:cut.start()] if re.search(r"begin|Start", cut.group(0)) else part[cut.end():]
+        if re.search(r"(?:19|20)\d\d", header) or re.search(r"\\\w*section", header):
+            current = bool(CURRENT_ROLE.search(last_section(header)))
     return out
+
+
+def last_section(tex):
+    """What follows the last section heading: an Education date says nothing about the next section's bullets."""
+    return re.split(r"\\(?:\w*section\*?|sectionhead)\{[^}]*\}", tex)[-1]
+
+
+def items_of(body, macros=()):
+    return [it for it, _ in role_items(body, macros)]
 
 
 SUMMARY_HEAD = re.compile(
@@ -370,16 +449,25 @@ LIST_SECTION = re.compile(
     re.I)
 
 
+# A personal, side or course project is where a skills_only tool may be named in a line;
+# client and work projects are work experience under another heading.
+PROJECT_SECTION = re.compile(r"^(?!.*\b(?:client|consulting|professional|work)\b).*\bprojects?\b", re.I)
+
+
+def without_sections(body, heading_re):
+    """The body minus every section whose heading matches."""
+    chunks = re.split(r"(\\(?:\w*section\*?|sectionhead)\{[^}]*\})", body)
+    keep = [chunks[0]]
+    for i in range(1, len(chunks), 2):
+        if not heading_re.search(chunks[i][chunks[i].index("{") + 1:-1]):
+            keep += [chunks[i], chunks[i + 1]]
+    return "".join(keep)
+
+
 def accomplishment_body(body):
     """The body without list sections (Education, Certifications, Professional Development,
     Awards, Skills...), whose bullets are names of things, not sentences to shape-check."""
-    chunks = re.split(r"(\\(?:\w*section\*?|sectionhead)\{[^}]*\})", body)
-    keep, skip = [chunks[0]], False
-    for i in range(1, len(chunks), 2):
-        skip = bool(LIST_SECTION.search(chunks[i]))
-        if not skip:
-            keep += [chunks[i], chunks[i + 1]]
-    return "".join(keep)
+    return without_sections(body, LIST_SECTION)
 
 
 def summary_of(body):
@@ -503,13 +591,66 @@ def metric_src(body):
         .replace("\\til", "~")
         .replace("\\textasciitilde", "~")
         .replace("--", "–")
+        .replace("$\\times$", "×")
+        .replace("\\euro{}", "€").replace("\\texteuro{}", "€").replace("\\texteuro", "€")
+        .replace("\\pounds{}", "£").replace("\\pounds", "£").replace("\\textsterling", "£")
     )
 
 
 def norm_metric(m):
     m = m.replace("\\%", "%").replace("\\to", "→").replace("$\\rightarrow$", "→")
-    m = m.replace("->", "→").replace("−", "-")
+    m = m.replace("->", "→").replace("−", "-").replace("×", "x")
     return re.sub(r"\s+", "", m)
+
+
+def units(tex):
+    """Every figure that carries its own unit: 45%, $4.2M, 850ms, 40M+, 12 hours, 8 years, 4,000+."""
+    return {norm_metric(x) for x in METRIC.findall(metric_src(tex))}
+
+
+def counts(tex):
+    """Plain counts in prose (14 services, 6 queries), without the numbers that name or
+    date something: SOC 2, Python 3.12, Series 7, level 2, 2024."""
+    t = METRIC.sub(lambda m: "\x00" * len(m.group(0)), metric_src(plain(tex)).replace("\\&", "&"))
+    out = set()
+    for m in COUNT.finditer(t):
+        if re.fullmatch(r"(?:19|20)\d\d", m.group(0)):
+            continue
+        before = re.search(r"(?:(^|[.;:]\s+)|\s)[(\[\"“]*([^\s(\[\"“]+)\s+$", " " + t[:m.start()])
+        if before:
+            word = before.group(2)
+            opens = before.group(1) is not None or not t[:m.start()].strip()[:-len(word)].strip()
+            if word.lower() in NUMBERED or (word[:1].isupper() and not opens) or re.search(r"[A-Z].*[A-Z\d]", word):
+                continue
+        out.add(norm_metric(m.group(0)))
+    return out
+
+
+_TIME = r"(second|minute|hour|day|week|month|quarter|year)s?"
+
+
+def atoms(metric):
+    """The comparable parts of a figure, so a reworded one still matches: "40%→80%" and "from 40% to
+    80%" both give 40% and 80%; "15-minute" and "15 minutes" both give 15minute."""
+    m = metric.replace("–", "-").replace("yrs", "years")
+    if "→" in m:
+        return frozenset(m.split("→"))
+    t = re.fullmatch(rf"(\d+(?:\.\d+)?)(?:to|-)(\d+(?:\.\d+)?)-?(?:business)?{_TIME}", m)
+    if t:
+        return frozenset((t.group(1) + t.group(3), t.group(2) + t.group(3)))
+    t = re.fullmatch(rf"(~?\d+(?:\.\d+)?\+?)-?(?:business)?{_TIME}", m)
+    return frozenset((t.group(1) + t.group(2),)) if t else frozenset((m,))
+
+
+def atoms_of(metrics):
+    return {a for m in metrics for a in atoms(m)}
+
+
+def recorded(metric, known):
+    """True when every part of a figure is in `known`. Recorded "~30%" or "500+" also covers
+    "30%" and "500"; recorded "45%" never covers "5%"."""
+    bare = {k.strip("~+") for k in known}
+    return all(a in known or a in bare for a in atoms(metric))
 
 
 STOPWORDS = {
@@ -530,8 +671,19 @@ def bullet_sig(it, strip_re):
     return lbl, words
 
 
+_QUOTED = r'(?:"[^"]+"|\u201c[^\u201d]+\u201d|`[^`]+`)'
+# '"managed the team"; write "led the cutover" instead': the second phrase is the approved wording
+APPROVED_WORDING = re.compile(
+    r"""([;:,.(\u2013\u2014]["\u201d`]?|\s--?)\s*(?:(?:instead|but|just|only),?\s+)?(?:write|use|say|prefer|keep)\b"""
+    rf"(?:\s+(?:instead|only|just|it as|the|plain))*:?\s*{_QUOTED}(?:\s*(?:,|,?\s*or)\s*{_QUOTED}(?=\s*(?:instead|[.;)]|$)))*"
+    rf"|(?:\u2192|->)\s*{_QUOTED}",
+    re.I,
+)
+
+
 def parse_evidence_bank(path):
     """Return (positive_evidence_text, quoted_do_not_write_phrases).
+    On a Do-not-write line, a phrase offered as the replacement ('; write "X"') isn't forbidden.
     Excludes Do-not-write lines, Off-surface, Open metric gaps, exclusions, and
     *(TODO...)* placeholders from positive evidence text so forbidden or missing
     figures are never whitelisted as verified metrics."""
@@ -553,6 +705,7 @@ def parse_evidence_bank(path):
             return
         joined = " ".join(" ".join(dnw_buf).split())
         dnw_buf = []
+        joined = APPROVED_WORDING.sub(lambda m: (m.group(1) or "") + " ", joined)
         for m in re.finditer(r'"([^"]+)"|\u201c([^\u201d]+)\u201d|`([^`]+)`', joined):
             phrase = next(g for g in m.groups() if g is not None).strip().rstrip(".,;:")
             if len(phrase) >= 3:
@@ -607,6 +760,70 @@ def keyword_extracts(keyword, flat):
     return re.search(lead + re.escape(kw) + tail, flat) is not None
 
 
+# "Level I trauma", "Title I school", "Analyst I": the numeral, not the pronoun
+ROMAN_AFTER = NUMBERED | {
+    "category", "chapter", "division", "factor", "group", "schedule", "war",
+    "accountant", "analyst", "assistant", "associate", "clerk", "consultant", "coordinator", "designer",
+    "developer", "engineer", "manager", "nurse", "officer", "representative", "rn", "scientist", "specialist",
+    "teacher", "technician", "technologist"}
+_OPENERS = {"after", "also", "and", "as", "because", "before", "but", "how", "if", "once", "since", "so", "that",
+            "then", "what", "when", "where", "which", "while"}
+
+
+def first_person(t):
+    """The first-person word in a bullet, or None. A Roman numeral I is not one."""
+    m = re.search(r"\b(?:[Mm]y|[Oo]ur|[Ww]e)\b", t)
+    if m:
+        return m.group(0)
+    for m in re.finditer(r"\bI\b(?![/-])", t):
+        prev = re.search(r"([A-Za-z.]+)[\s~-]+$", t[:m.start()])
+        prev = prev.group(1) if prev else ""
+        nxt = re.match(r"\s+([a-z']+)", t[m.end():])
+        nxt = nxt.group(1) if nxt else ""
+        if prev.lower() in ROMAN_AFTER:
+            continue
+        verb = nxt.endswith("ed") or nxt in IRREGULAR | PRESENT | {"am", "was", "have", "had", "also", "did", "do"}
+        if prev[:1].isupper() and prev.lower() not in _OPENERS and not verb:
+            continue  # a name with a numeral: "Praxis I", "Article I"
+        return "I"
+    return None
+
+
+# -ing words that name a function or a thing as often as they open a clause ("sales, marketing, and support")
+ING_NOUNS = {
+    "accounting", "advertising", "banking", "billing", "bookkeeping", "branding", "budgeting", "building", "catering",
+    "coaching", "consulting", "counseling", "engineering", "financing", "forecasting", "fundraising", "housing",
+    "hiring", "landscaping", "learning", "lending", "licensing", "machining", "manufacturing", "marketing",
+    "merchandising", "messaging", "mentoring", "modeling", "networking", "nursing", "onboarding", "packaging",
+    "planning", "pricing", "printing", "processing", "programming", "publishing", "purchasing", "recruiting",
+    "reporting", "scheduling", "shipping", "sourcing", "staffing", "teaching", "testing", "tooling", "trading",
+    "training", "underwriting", "welding", "writing"}
+ING_OTHER = {"according", "during", "evening", "excluding", "following", "including", "morning", "regarding", "spring"}
+
+
+def participial_clauses(t):
+    """The ", enabling X" tails in a bullet. An -ing noun in a list is not one."""
+    out = []
+    for m in re.finditer(r",\s+([a-z]+ing)\b", t):
+        word, rest = m.group(1), t[m.end():]
+        if word in ING_OTHER or re.match(r"\s*(?:[,;.)]|$)", rest):
+            continue
+        if word in ING_NOUNS and not re.match(
+                r"\s+(?:(?:an?|the|all|both|each|every|its|their|more|over|new|up|for|with)\b|[~$€£\\]*\d)", rest):
+            continue
+        out.append(word)
+    return out
+
+
+def opens_with_verb(word, current):
+    """True for a past-tense opening verb or, under a role that is still running, a present-tense one."""
+    w = re.sub(r"^(?:co|re|pre|out|over|under|cross)-", "", word)
+    if w.endswith("ed") or w in IRREGULAR:
+        return True
+    return current and (w in PRESENT or (w.endswith("s") and (w[:-1] in PRESENT or w[:-2] in PRESENT
+                                                              or w[:-3] + "y" in PRESENT)))
+
+
 def unescaped_percent_after_figure(line):
     """True when a figure is followed by an unescaped %, which LaTeX reads as the start of a comment
     (so "40% growth" prints as "40"). A % after a figure inside a deliberate comment is not one."""
@@ -624,20 +841,52 @@ def source_text(tex):
     return " ".join(re.sub(r"[{}~]", " ", s).split())
 
 
+def latex_engine(src, folder, cfg=None):
+    """The program that compiles this resume: latex_engine in config.json, else a '% !TEX program = ...'
+    line, else what the preamble (or a .cls/.sty beside the .tex) needs. fontspec can't run in pdflatex."""
+    engines = ("pdflatex", "xelatex", "lualatex")
+    want = str((cfg or {}).get("latex_engine") or "").strip().lower()
+    if want in engines:
+        return want
+    m = re.search(r"^%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*(\w+)", src, re.I | re.M)
+    if m and m.group(1).lower() in engines:
+        return m.group(1).lower()
+    tex = strip_comments(src)
+    for names in re.findall(r"\\(?:documentclass|usepackage)(?:\[[^\]]*\])?\{([^}]*)\}", tex):
+        for n in names.split(","):
+            for ext in (".cls", ".sty"):
+                local = os.path.join(folder, n.strip() + ext)
+                if n.strip() and os.path.exists(local):
+                    with open(local, encoding="utf-8", errors="replace") as f:
+                        tex += "\n" + strip_comments(f.read())
+    if re.search(r"\\directlua\b|\{(?:luacode|luatextra)\}", tex):
+        return "lualatex"
+    if re.search(r"\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{[^}]*\b(?:fontspec|unicode-math|xltxtra|xunicode)\b"
+                 r"|\\setmainfont\b", tex):
+        # either runs fontspec; xelatex is what most such resumes are written for
+        return "xelatex" if shutil.which("xelatex") or not shutil.which("lualatex") else "lualatex"
+    return "pdflatex"
+
+
 def run(cmd, cwd):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
-def pdf_checks(a, d, name, pdf, tex_path, max_pages, body):
+def pdf_checks(a, d, name, pdf, tex_path, max_pages, body, engine="pdflatex"):
     """Compile (unless --no-compile), then the checks that read the PDF: pages, page-1 break,
     and the text layer an ATS imports. Returns (text, lines), or None after a fatal FAIL."""
     # ---- compile ----
     if not a.no_compile:
+        if not shutil.which(engine):
+            record("FAIL", "render", f"this resume compiles with {engine}, which isn't installed here: install it, or "
+                                     f"compile in Overleaf (Menu > Compiler), save the PDF as {name[:-4]}.pdf "
+                                     "next to the .tex, and rerun with --no-compile")
+            return None
         for _ in range(2):
-            r = run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", name], d)
+            r = run([engine, "-interaction=nonstopmode", "-halt-on-error", name], d)
         if r.returncode != 0:
             tail = "\n".join(r.stdout.splitlines()[-15:])
-            record("FAIL", "render", f"pdflatex failed:\n{tail}")
+            record("FAIL", "render", f"{engine} failed:\n{tail}")
             return None
         warns = re.findall(r"Overfull \\hbox.*", r.stdout)
         if warns:
@@ -689,7 +938,8 @@ def pdf_checks(a, d, name, pdf, tex_path, max_pages, body):
     lines = text.splitlines()
 
     # ---- text layer: what an ATS import actually reads ----
-    dash_dates = [" ".join(l.split()) for l in lines if ASCII_DATES.search(l)]
+    dash_dates = [" ".join(l.split()) for l in lines if ASCII_DATES.search(MONTH_RANGE.sub("", l))]
+    month_dates = [" ".join(l.split()) for l in lines if MONTH_RANGE.search(l)]
     record(
         "PASS" if not dash_dates else "FAIL",
         "ats",
@@ -697,6 +947,13 @@ def pdf_checks(a, d, name, pdf, tex_path, max_pages, body):
         if not dash_dates
         else f"date range with a Unicode dash (write the \\roleline date with a single '-'): {dash_dates[:3]}",
     )
+    if month_dates:
+        record(
+            "WARN",
+            "ats",
+            "month-name date range with an en-dash: some Workday-style imports drop the end date. Write it with "
+            f"a single '-', or check the dates the application form fills in: {month_dates[:3]}",
+        )
     garbled = len(re.findall(r"\(cid:\d+\)|\ufffd", text))
     record(
         "PASS" if not garbled else "FAIL",
@@ -789,7 +1046,7 @@ def main():
     if a.source_only:
         text, lines = "", []
     else:
-        got = pdf_checks(a, d, name, pdf, tex_path, max_pages, body)
+        got = pdf_checks(a, d, name, pdf, tex_path, max_pages, body, latex_engine(src, d, cfg))
         if got is None:
             return report()
         text, lines = got
@@ -924,11 +1181,10 @@ def main():
         asks = [k.split(":", 1)[1].strip() for k in raw if re.match(r"#\s*ask:", k, re.I)]
         drops = [k.split(":", 1)[1].strip() for k in raw if re.match(r"#\s*drop:", k, re.I)]
         for dl in drops:
-            for mx in METRIC.findall(metric_src(dl)):
-                approved_drops.add(norm_metric(mx))
-            for tok in re.split(r"[,;]\s*", dl):
+            approved_drops |= atoms_of(units(dl) | counts(dl))
+            for tok in re.split(r";\s*|,\s+", dl):
                 if tok.strip():
-                    approved_drops.add(norm_metric(tok.strip()))
+                    approved_drops |= atoms(norm_metric(metric_src(tok.strip())))
         missing = [k for k in kws if not any(keyword_extracts(k, f) for f in flats)]
         record(
             "PASS" if not missing else "FAIL",
@@ -948,11 +1204,12 @@ def main():
     # ---- sentence shape on \item lines only ----
     items = items_of(body, bullet_macros(src))
     # list sections (certifications, courses, awards) hold names, not accomplishments: skip their shape checks
-    shape_items = items_of(accomplishment_body(body), bullet_macros(src))
+    roled_items = role_items(accomplishment_body(body), bullet_macros(src))
+    shape_items = [it for it, _ in roled_items]
     strip_label = label_re(label_macros(src))
     if not items:
         not_run.append("bullet shape and skills-only-in-bullets (found no \\item bullets or a command wrapping \\item)")
-    for n, it in enumerate(shape_items, 1):
+    for n, (it, current) in enumerate(roled_items, 1):
         t = plain(strip_label.sub("", it, count=1))  # bold category label
         short = (t[:70] + "…") if len(t) > 70 else t
         if "---" in t or "—" in t:
@@ -960,7 +1217,7 @@ def main():
         semis = len(re.findall(r"(?<!\\);", t))
         if semis > 1:
             record("FAIL", "shape", f"bullet {n}: {semis} semicolons (max 1): {short}")
-        parts = len(re.findall(r",\s+[a-z]+ing\b", t))
+        parts = len(participial_clauses(t))
         if parts > 1:
             record("FAIL", "shape", f"bullet {n}: {parts} participial clauses (max 1): {short}")
         bw = len(t.split())
@@ -979,20 +1236,22 @@ def main():
                     "density",
                     f"bullet {n}: a {sw}-word sentence (over {SENTENCE_MAX_WORDS}; split into two crisp sentences): {s_start}…",
                 )
-        if re.search(r"\bI\b(?![/-])|\b(?:[Mm]y|[Oo]ur|[Ww]e)\b", t):
+        if first_person(t):
             record("FAIL", "shape", f"bullet {n}: first person: {short}")
         if PROCESS_END.search(t):
             record("WARN", "shape", f"bullet {n}: ends on process, not an outcome: …{t[-70:]}")
         first = re.sub(r"^[^A-Za-z]*", "", t).split(" ")[0].lower().strip(",.")
         if any(t.startswith(prefix) for prefix in noun_allowlist):
             continue
-        if first and not (first.endswith("ed") or first in IRREGULAR):
-            record("WARN", "shape", f"bullet {n}: opens with '{first}', not a past-tense verb: {short}")
+        if first and not opens_with_verb(first, current):
+            record("WARN", "shape", f"bullet {n}: opens with '{first}', not a "
+                                    + ("verb" if current else "past-tense verb") + f": {short}")
 
     # ---- banlist (body prose: not the preamble, comments or the skills table) ----
     prose = re.sub(r"\\begin\{tabularx\}.*?\\end\{tabularx\}", "", body, flags=re.S)
-    low = plain(prose).lower()
-    hits = [w for w in BANLIST if re.search(r"(?<![a-z-])" + re.escape(w) + r"(?![a-z-])", low)]
+    low = BANLIST_LITERAL.sub(" ", " ".join(plain(prose).lower().split()))
+    allowed = {str(w).strip().lower() for w in cfg.get("banlist_allow") or []}
+    hits = [w for w in BANLIST if w not in allowed and re.search(r"(?<![a-z-])" + re.escape(w) + r"(?![a-z-])", low)]
     record("PASS" if not hits else "FAIL", "shape", "banlist clean" if not hits else f"banlist hits: {hits}")
 
     # ---- scope lists ----
@@ -1001,8 +1260,9 @@ def main():
         not_run.append("skills-only terms in the summary (no \\sectionhead block or Summary/Profile section)")
     flat_body = " ".join(plain(body).split())
     if skills_only_re:
-        # shape_items: experience bullets only, never a skills list written as \\item lines
-        so = sorted({m.group(0) for t in shape_items + [summary] for m in skills_only_re.finditer(plain(t))})
+        # experience bullets only: not a skills list written as \\item lines, nor a Projects section
+        work_items = items_of(without_sections(accomplishment_body(body), PROJECT_SECTION), bullet_macros(src))
+        so = sorted({m.group(0) for t in work_items + [summary] for m in skills_only_re.finditer(plain(t))})
         record(
             "PASS" if not so else "FAIL",
             "scope",
@@ -1058,54 +1318,87 @@ def main():
     if base_path and os.path.exists(base_path):
         base_raw = open(base_path, encoding="utf-8").read()
         bbody = body_of(base_raw)
-        base_m = {norm_metric(x) for x in METRIC.findall(metric_src(bbody))}
-        var_m = {norm_metric(x) for x in METRIC.findall(metric_src(body))}
-        lost = sorted(base_m - var_m)
-        new = sorted(var_m - base_m)
-        if new and bank_pos_text:
-            bank_n = norm_metric(metric_src(bank_pos_text))
-            new = [x for x in new if x not in bank_n]
-        if not lost:
-            record("PASS", "evidence", f"{len(base_m)}/{len(base_m)} base metrics present")
-        else:
-            b_items = items_of(accomplishment_body(bbody), bullet_macros(base_raw))
-            b_strip = label_re(label_macros(base_raw))
-            v_sigs = [bullet_sig(it, strip_label) for it in shape_items]
-            retained_flat = " ".join(bbody.split())
-            for b_it in b_items:
-                b_lbl, b_words = bullet_sig(b_it, b_strip)
-                kept = (bool(b_lbl) and any(v_lbl == b_lbl for v_lbl, _ in v_sigs)) or (
-                    bool(b_words)
-                    and any(
-                        len(b_words & v_words) >= 3
-                        and (len(b_words & v_words) / min(len(b_words), max(1, len(v_words)))) >= 0.4
-                        for _, v_words in v_sigs
-                    )
+        b_strip = label_re(label_macros(base_raw))
+        b_items = items_of(accomplishment_body(bbody), bullet_macros(base_raw))
+        b_prose = [summary_of(bbody)] + [b_strip.sub("", it, count=1) for it in b_items]
+        v_prose = [summary_of(body)] + [strip_label.sub("", it, count=1) for it in shape_items]
+
+        def figures(prose):
+            return set().union(*(units(t) | counts(t) for t in prose))
+
+        base_m, var_m = units(bbody) | figures(b_prose), units(body) | figures(v_prose)
+        base_a, var_a = atoms_of(base_m), atoms_of(var_m)
+        bank_a = atoms_of(set().union(*(units(ln) | counts(ln) for ln in (bank_pos_text, *bank_pos_text.splitlines()))))
+        lost = sorted(x for x in base_m if not atoms(x) <= var_a)
+        new = sorted(x for x in var_m if not atoms(x) <= base_a and not recorded(x, base_a | bank_a))
+
+        # Pair each base bullet with the variant bullets it became; a bullet with no pair was cut.
+        v_sigs = [bullet_sig(it, strip_label) for it in shape_items]
+        pairs = [(b_prose[0], [v_prose[0]])] if b_prose[0] and v_prose[0] else []
+        retained_flat = " ".join(bbody.split())
+        for b_it, b_text in zip(b_items, b_prose[1:]):
+            b_lbl, b_words = bullet_sig(b_it, b_strip)
+            became = [
+                v_text
+                for (v_lbl, v_words), v_text in zip(v_sigs, v_prose[1:])
+                if (b_lbl and v_lbl == b_lbl)
+                or (
+                    b_words
+                    and len(b_words & v_words) >= 3
+                    and len(b_words & v_words) / min(len(b_words), max(1, len(v_words))) >= 0.4
                 )
-                if not kept:
-                    retained_flat = retained_flat.replace(b_it, "", 1)
-            retained_m = {norm_metric(x) for x in METRIC.findall(metric_src(retained_flat))}
-            hard_lost = [x for x in lost if x in retained_m and x not in approved_drops]
-            drop_warn = [x for x in lost if x not in retained_m and x not in approved_drops]
-            drop_ok = [x for x in lost if x in approved_drops]
-            if hard_lost:
-                record(
-                    "FAIL",
-                    "evidence",
-                    f"{len(base_m) - len(lost)}/{len(base_m)} base metrics present; lost: {hard_lost}",
-                )
+            ]
+            if became:
+                pairs.append((b_text, became))
             else:
-                msg = f"{len(base_m) - len(lost)}/{len(base_m)} base metrics present"
-                if drop_ok:
-                    msg += f"; omitted in approved drop (# drop:): {drop_ok}"
-                record("PASS", "evidence", msg)
-            if drop_warn:
-                record(
-                    "WARN",
-                    "evidence",
-                    "base metric(s) omitted with dropped bullet(s) (confirm cut was approved, "
-                    f"or record '# drop: <metric>' in keywords.txt): {drop_warn}",
-                )
+                retained_flat = retained_flat.replace(b_it, "", 1)
+
+        kept_units, kept_counts = units(retained_flat), set().union(*(counts(t) for t, _ in pairs))
+        open_lost = [x for x in lost if not atoms(x) <= approved_drops]
+        drop_ok = [x for x in lost if atoms(x) <= approved_drops]
+        hard_lost = [x for x in open_lost if x in kept_units]
+        # A figure replaced by one nothing records is an error even when the old one survives elsewhere on the page.
+        changed = {}
+        for b_text, became in pairs:
+            now = figures(became)
+            gone = sorted(x for x in figures([b_text])
+                          if x not in hard_lost and not atoms(x) <= atoms_of(now) | approved_drops)
+            unrecorded = sorted(x for x in now if x in new)
+            if gone and unrecorded:
+                changed[tuple(gone)] = unrecorded
+        replaced = {x for gone in changed for x in gone}
+        count_lost = [x for x in open_lost if x in kept_counts and x not in hard_lost and x not in replaced]
+        gone_with_bullet = [x for x in open_lost if x not in kept_units and x not in kept_counts]
+        drop_warn = [x for x in gone_with_bullet if x in units(bbody)]
+        cut_counts = [x for x in gone_with_bullet if x not in drop_warn]
+        present = f"{len(base_m) - len(lost)}/{len(base_m)} base metrics present"
+        if hard_lost:
+            record("FAIL", "evidence", f"{present}; lost: {hard_lost}")
+        elif not changed:
+            record("PASS", "evidence",
+                   present + (f"; omitted in approved drop (# drop:): {drop_ok}" if drop_ok else "")
+                   + (f"; plain counts cut with their bullets: {cut_counts}" if cut_counts else ""))
+        for was, now in changed.items():
+            record(
+                "FAIL",
+                "evidence",
+                f"figure changed in a kept line: {', '.join(was)} became {', '.join(now)}, which neither the base nor the evidence "
+                "bank records (restore it, or record the confirmed figure in evidence-bank.md first)",
+            )
+        if count_lost:
+            record(
+                "WARN",
+                "evidence",
+                f"count(s) left out of a kept line: {count_lost} (put them back, or record '# drop: <number>' in "
+                "keywords.txt once the cut is approved)",
+            )
+        if drop_warn:
+            record(
+                "WARN",
+                "evidence",
+                "base metric(s) omitted with dropped bullet(s) (confirm cut was approved, "
+                f"or record '# drop: <metric>' in keywords.txt): {drop_warn}",
+            )
         if new:
             record(
                 "WARN",
