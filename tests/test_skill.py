@@ -691,8 +691,8 @@ class TestGate(Base):
         orig_summ = (
             "Operations and program manager with 7 years of experience running cross-functional delivery, "
             "vendor transitions, and reporting infrastructure for B2B software and logistics teams. Turns "
-            "manual, spreadsheet-driven processes into systems that hold up under growth, most recently "
-            "cutting customer onboarding time 32\\% across 180+ accounts. Works across sales, finance, "
+            "manual, spreadsheet-driven processes into systems that hold up under growth, from customer "
+            "onboarding to billing and renewals reporting. Works across sales, finance, "
             "and support to land multi-team programs on schedule."
         )
         long_summ = orig_summ + " " + " ".join(["Delivered measurable workflow gains across regional teams."] * 6)
@@ -969,7 +969,7 @@ class TestGate(Base):
         write(os.path.join(var_dir, "job_description.txt"), "https://example.com/job\n" + ("word " * 160))
         dropped = ("\t\t\\item {\\bfseries Support Operations:} Audited 9,000+ Zendesk tickets to isolate top setup "
                    "blockers, published 25 self-serve runbooks, and lowered onboarding ticket volume 24\\% over two quarters.")
-        swapped = ("% Base: Classic_Resume.tex | https://example.com/job | 2026-12-09\n"
+        swapped = ("% Base: Classic_Resume.tex | https://example.com/job | 2026-12-09\n% Thread: runs vendors at scale\n"
                    + read(base).replace(dropped,
                                         "\t\t\\item {\\bfseries Vendor Operations:} Built a vendor scorecard across "
                                         "40+ carriers, cutting SLA misses 45\\%."))
@@ -1133,6 +1133,83 @@ class TestGateAcrossCareers(Base):
                 write(bank, f"- **Do not write:** {line}\n")
                 self.assertEqual(cv.parse_evidence_bank(bank)[1], blocked)
 
+    def test_summary_that_repeats_the_first_bullets_warns(self):
+        summary = "from customer onboarding to billing and renewals reporting"
+        _, warns, _ = self.check((summary, "most recently cutting onboarding time 32\\% across 180+ accounts"))
+        self.assertIn("summary repeats figures from the first two bullets: ['180+', '32%']", warns)
+        _, warns, _ = self.check((summary, "most recently cutting onboarding time 32\\%"))  # one headline figure is fine
+        self.assertNotIn("summary repeats", warns)
+        _, warns, _ = self.check((summary, "and rebuilt the implementation handoff between sales, solutions, and support"))
+        self.assertIn("summary clause repeated in the first two bullets: 'rebuilt the implementation handoff", warns)
+
+    def test_thread_comment_is_asked_for_on_variants_only(self):
+        self.assertIn("no '% Thread:' comment", self.check()[1])
+        doc = "\\documentclass"
+        self.assertNotIn("Thread:", self.check((doc, "% Thread: Runs cutovers finance can trust.\n" + doc))[1])
+        base = os.path.join(self.tmp, "Base_Resume.tex")
+        r = run("check_variant.py", base, "--base", base, "--source-only", home=self.home, cwd=self.tmp)
+        self.assertNotIn("Thread:", r.stdout)
+
+    def test_core_skills_are_never_cut(self):
+        cut = ("Salesforce, Jira, Asana, Airtable, Zendesk, NetSuite", "Jira, Asana, Airtable, Zendesk, NetSuite")
+        fails, _, _ = self.check(cut, core_skills=["salesforce", "SQL"])  # bullets still say Salesforce
+        self.assertIn("core skill(s) missing from the skills section (core_skills in config.json): ['salesforce']", fails)
+        fails, _, out = self.check(core_skills=["Salesforce", "SQL"])
+        self.assertEqual(fails, "")
+        self.assertIn("every core skill is in the skills section", out)
+        self.assertNotIn("core skill", self.check(cut)[2])  # no list, no check
+
+    def test_word_limits_come_from_the_config(self):
+        self.assertNotIn("(target <=", self.check()[1])
+        _, warns, _ = self.check(bullet_max_words=20, sentence_max_words=18, summary_max_words=30)
+        for expect in ("(target <= 20;", "(over 18;", "(target <= 30;"):
+            self.assertIn(expect, warns)
+        _, warns, _ = self.check(bullet_max_words="short")
+        self.assertIn("bullet_max_words in config.json should be a whole number", warns)
+        self.assertNotIn("(target <=", warns)
+
+    def test_summary_level_above_the_title_warns(self):
+        opening = "Operations and program manager with 7"
+        for start, level in (("Principal operations manager with 7", "Principal"), ("VP of operations with 7", "VP"),
+                             ("Head of operations with 7", "Head")):
+            with self.subTest(start):
+                self.assertIn(f"summary opens '{level}' under a title without it", self.check((opening, start))[1])
+        cv = load_script_module("check_variant", "check_variant.py")
+        for summary, title, above in (
+            ("Staff software engineer with 9 years", "Software Engineer", "Staff"),
+            ("Staff nurse with 5 years", "Registered Nurse", None),
+            ("Lead generation specialist", "Marketing Specialist", None),
+            ("Principal investigator on 3 trials", "Research Scientist", None),
+            ("Vice President of Sales", "VP, Sales", None),
+            ("Director of nursing", "Nursing Director", None),
+        ):
+            with self.subTest(summary):
+                self.assertEqual(cv.level_above_title(summary, title), above)
+
+    def test_total_years_pinned_to_one_skill_warn(self):
+        opening = "7 years of experience running cross-functional delivery"
+        pinned = (opening, "7 years of SQL and Salesforce experience")
+        _, warns, _ = self.check(pinned)
+        self.assertIn("pinned to one skill: ['7 years of salesforce', '7 years of sql']", warns.replace(
+            "['7 years of sql', '7 years of salesforce']", "['7 years of salesforce', '7 years of sql']"))
+        bank = "- **Analytics:** SQL (7 yrs), Salesforce (`4` yrs, Cedarline only)\n"
+        self.assertIn("['7 years of salesforce (4 recorded)']", self.check(pinned, bank=bank)[1])
+        # years at an employer, or fewer than the total, aren't a claim about the whole career
+        _, warns, _ = self.check((opening, "7 years of experience, including 3 years at Cedarline building SQL reporting"))
+        self.assertNotIn("pinned to one skill", warns)
+        # a base that states no total gives nothing to compare with
+        src = read(self.BASE).replace("with 7 years of experience running", "running")
+        _, warns, _ = self.check(("manager running", "manager with 3 years of SQL running"), src=src)
+        self.assertNotIn("pinned to one skill", warns)
+
+    def test_outcome_first_bullet_may_end_on_how(self):
+        old = "Tracked carrier on-time delivery and warehouse throughput across 4 regional hubs in SQL and Tableau, " \
+              "identifying routing delays that cut late shipments 16\\% in 9 months."
+        _, warns, _ = self.check((old, "Cut late shipments 16\\% in 9 months across 4 regional hubs by partnering with carriers."))
+        self.assertNotIn("ends on process", warns)
+        _, warns, _ = self.check((old, "Tracked late shipments across 4 regional hubs, partnering with carriers."))
+        self.assertIn("ends on process", warns)
+
     def test_engine_follows_the_layout(self):
         cv = load_script_module("check_variant", "check_variant.py")
         plain_tex = "\\documentclass{article}\n\\begin{document}x\\end{document}"
@@ -1167,6 +1244,46 @@ class TestGateAcrossCareers(Base):
         r = run("check_variant.py", tex, "--base", tex, home=self.home, cwd=self.tmp)
         self.assertEqual(r.returncode, 0, r.stdout[-1500:])
         self.assertIn("month-name date range with an en-dash", "\n".join(lines(r.stdout, "WARN")))
+
+
+class TestBank(Base):
+    """bank.py: one entry at a time from the profile's evidence bank."""
+
+    def bank_cli(self, *args):
+        return run("bank.py", *args, home=self.home)
+
+    def test_reads_by_entry_employer_and_mention(self):
+        os.makedirs(self.home)
+        shutil.copy(os.path.join(ROOT, "resume-tailor", "references", "evidence-bank.example.md"),
+                    os.path.join(self.home, "evidence-bank.md"))
+        index = self.bank_cli().stdout
+        self.assertIn("- Project 3: [e.g. Database Sharding Migration]", index)
+        self.assertNotIn("Contents", index)
+        entry = self.bank_cli("sharding")
+        self.assertIn("- **Ceiling:** \"Led\" a 3-person workstream.", entry.stdout)
+        self.assertNotIn("Redis", entry.stdout)
+        self.assertIn("HL7 and FHIR", self.bank_cli("Company B").stdout)  # an employer prints all its entries
+        core = self.bank_cli("--core").stdout
+        for section in ("## Skills and years", "## Open metric gaps", "## Requirement → evidence map"):
+            self.assertIn(section, core)
+        self.assertNotIn("**Claim:**", core)
+        hits = self.bank_cli("--grep", "read-through cache", "Go", "Fortran").stdout
+        self.assertIn("API Latency Work", hits)
+        self.assertNotIn("Google", hits)
+        self.assertIn("=== Fortran\n   nothing in the bank", hits)
+        missing = self.bank_cli("sharding", "Nope")
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("No entry titled 'Nope'", missing.stderr)
+
+    def test_unlabeled_bullets_are_told_apart_and_a_missing_bank_says_so(self):
+        r = self.bank_cli()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("No evidence bank at", r.stderr)
+        run("init_profile.py", "--resume", os.path.join(FIXTURES, "nurse.txt"), home=self.home)
+        titles = [l for l in self.bank_cli().stdout.splitlines() if l.startswith("- Bullet")]
+        self.assertTrue(titles)
+        self.assertEqual(len(titles), len(set(titles)))
+        self.assertTrue(all(l.startswith("- Bullet: ") for l in titles), titles)
 
 
 class TestProfileBundle(Base):

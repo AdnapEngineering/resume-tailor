@@ -30,14 +30,20 @@ teaching or research.
   role the candidate still holds may use the present ("Manage"). No first person
   (`I`, `my`, `we`, `our`). No articles where a line reads fine without them,
   but don't drop so many that it turns into telegraphese.
-- Put the mechanism before the outcome: what was done, how it was done, then
-  the number. Examples:
-  - "Moved lane pricing into a Redis cache, cutting p99 latency from 850ms to
-    190ms" beats "Improved API performance."
-  - "Rebuilt the discharge checklist with the unit's charge nurses, cutting
-    30-day readmissions 14%" beats "Improved patient outcomes."
-  - "Re-segmented the mid-market territory by renewal date, lifting renewal
-    rate from 81% to 90%" beats "Drove strong renewal results."
+- Lead with the outcome, then say how: a reader skimming the first few words
+  of each bullet should meet the result, not the setup. Keep the mechanism; a
+  result with no "how" is a claim nobody can check. Examples:
+  - "Cut p99 latency from 850ms to 190ms by moving lane pricing into a Redis
+    cache" beats "Improved API performance."
+  - "Cut 30-day readmissions 14% by rebuilding the discharge checklist with the
+    unit's charge nurses" beats "Improved patient outcomes."
+  - "Lifted renewal rate from 81% to 90% by re-segmenting the mid-market
+    territory by renewal date" beats "Drove strong renewal results."
+  The opening verb still sits at or under its ceiling: "Cut readmissions 14%"
+  needs the bank to say the drop came from this candidate's work. When the bank
+  ties them to the work but not the result, or records no outcome, open on what
+  they did. This is for bullets being written or reworded anyway; a true bullet
+  that already reads well isn't rewritten just to flip it.
 - Use concrete nouns. Name the system, tool, method, population or metric.
   "A Kafka shipment-tracking pipeline" or "a 32-bed med-surg unit" says something.
   "Data-integrity solutions" or "a fast-paced environment" doesn't.
@@ -45,7 +51,8 @@ teaching or research.
   cut one.
 - Target length is one to two rendered lines (a three-line bullet is fine when
   it carries the resume's strongest story). `check_variant.py` WARNs on bullets
-  over 60 words, single sentences over 45 words, and summaries over 75 words.
+  over 60 words, single sentences over 45 words, and summaries over 75 words
+  (`bullet_max_words`, `sentence_max_words` and `summary_max_words` in your config).
 
 ## Sentence shape (enforced by the gate script)
 
@@ -179,6 +186,9 @@ your field uses and the gate still finds it.
   base-resume change. `check_variant.py` warns on any skills-section item
   that appears in neither the base resume nor the evidence bank (an honest
   qualifier like "(coursework)" is not counted as a skill).
+- `core_skills` in your config lists the skills every variant keeps. Re-order
+  and relabel around them; the gate fails a variant that cuts one. Make room by
+  dropping the other skills the posting never mentions.
 - Every row still has to fit its line. A row that starts wrapping costs page
   1 a line.
 - Keep each row's category honest: languages, tools, methods, licenses and

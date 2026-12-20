@@ -117,7 +117,8 @@ user approves also hands back the profile bundle
    base resume, and record them under `Off-resume evidence (swap-in pool)` (or
    under that employer) with the same Claim / Ceiling / Do-not-write lines so
    tailored variants can swap them in later. Then ask
-   for: skills they list but have only light exposure to (`skills_only`),
+   for: the handful of skills every version must keep (`core_skills`),
+   skills they list but have only light exposure to (`skills_only`),
    things postings in their field often ask for that they don't have
    (`off_surface`), employers or industries they won't apply to
    (`excluded_companies`), and regex rules to block (`do_not_write`).
