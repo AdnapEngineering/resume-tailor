@@ -26,7 +26,8 @@ teaching or research.
 
 ## Register
 
-- Past tense for prior roles (and completed deliverables). No first person
+- Past tense for prior roles (and completed deliverables); ongoing work in a
+  role the candidate still holds may use the present ("Manage"). No first person
   (`I`, `my`, `we`, `our`). No articles where a line reads fine without them,
   but don't drop so many that it turns into telegraphese.
 - Put the mechanism before the outcome: what was done, how it was done, then
@@ -59,9 +60,11 @@ flag `pdftitle` metadata or comment dividers.
   so multi-sentence paragraphs don't crowd the page.
 - **At most one participial clause per bullet.** One ", enabling X" or
   ", reducing Y" tail is the limit. Stacked `-ing` tails are the most
-  recognizable AI-generated resume pattern.
+  recognizable AI-generated resume pattern. (A list of functions, "sales,
+  marketing, and engineering", isn't a clause, and the script knows it.)
 - **Plain declarative sentences with finite verbs.** Each bullet opens with
-  a past-tense verb, not a noun phrase or a gerund. A deliberate noun opening
+  a past-tense verb (or a present-tense one under a current role), not a noun
+  phrase or a gerund. A deliberate noun opening
   can be allowed by adding its first words to `noun_opening_allowlist` in
   your config.
 
@@ -100,7 +103,11 @@ Never use: `spearheaded`, `leveraged`, `utilized`, `responsible for`,
 This is the canonical list in the skill. `check_variant.py`'s `BANLIST`
 matches it, with inflections added, so edit the two together. The script
 checks the summary, tagline, and bullets, and it flags `orchestrated` as a
-WARN because of literal orchestration exceptions.
+WARN because of literal orchestration exceptions. Terms of art pass
+("leveraged buyout", "leverage ratio", "dynamic pricing", "robust standard
+errors"); a banned word the user's field uses literally in other ways goes in
+`banlist_allow` in the config, with the user's agreement, never to keep a
+buzzword.
 
 Don't repeat a buzzword across the tagline, the summary, and the skills
 list. Each gets one appearance, or the page reads as a template with
@@ -110,10 +117,13 @@ a variable in it.
 
 The resume's weight rests on its concrete numbers, and a tailoring pass must
 not lose metrics from retained claims. `check_variant.py` extracts the
-figures from the base `.tex` (percentages, dollar amounts, counts like
-`4,000+`, team and unit sizes like `8-person` or `team of 4`, durations,
-and years claims like `8 years`) and fails a
-variant that drops or re-rounds a figure inside a kept bullet or summary. When
+figures from the base `.tex` (percentages, money in any common currency,
+scales like `40M+`, `850ms` or `2.3x`, counts like `4,000+`, team and unit
+sizes like `8-person` or `team of 4`, durations, and years claims like
+`8 years`) and fails a variant that drops or re-rounds one inside a kept
+bullet or summary. Plain counts in prose (`14 services`, `6 queries`) are read
+too: replacing one with a number nothing records fails, leaving one out
+warns. Numbers that name something (SOC 2, Series 7, Python 3.12) are ignored. When
 an entire irrelevant base bullet is intentionally cut or swapped out for a
 better evidence-bank claim, omitting its figures triggers a WARN (or a clean
 PASS when recorded as `# drop: <metric>` in `keywords.txt`). New figures are
@@ -175,8 +185,8 @@ your field uses and the gate still finds it.
   certifications each sit under a label that describes them.
 - `skills_only` in your config lists skills with light or side-project
   exposure: allowed in this section (with an honest qualifier like
-  "(coursework)" or "(personal projects)" where it helps), never in a bullet,
-  a years claim or the summary.
+  "(coursework)" or "(personal projects)" where it helps) and in a Projects
+  section's bullets, never in a work bullet, a years claim or the summary.
 
 ## ATS parsing
 

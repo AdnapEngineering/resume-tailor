@@ -34,7 +34,7 @@ personal files into the `resume-tailor/` skill folder itself: it may be a public
 - `config.json`: `base_resume`, `output_dir`, `variant_filename`,
   `max_pages`, the scope lists (`skills_only`, `off_surface`,
   `do_not_write`, `custom_scope_fails`, `tagline_parts`,
-  `noun_opening_allowlist`, `excluded_companies`, `forbidden_sections`,
+  `noun_opening_allowlist`, `banlist_allow`, `excluded_companies`, `forbidden_sections`,
   `misspelled`), `accepted_warnings` (reviewed layout WARNs), and
   `layout_notes`, the hand upkeep the base layout needs. Read it first:
   it says where the user's files live and what the gate enforces.
@@ -329,7 +329,7 @@ cp "$BASE" "./$VARIANT"
 # keywords.txt        = the posting keywords the approved set places, one per line;
 #                       a keyword left as a coverage gap goes in as "# gap: <keyword>",
 #                       an unanswered ask as "# ask: <keyword>" (step 5 triage),
-#                       a base metric omitted with an approved bullet cut as "# drop: <metric>"
+#                       a base figure the user approved leaving out as "# drop: <metric>"
 # add a lineage comment at the top of the .tex: base path, posting URL, date
 # apply the approved edits with Edit, one section at a time, then
 # apply each of the config's layout_notes (e.g. move the page-break marker
@@ -340,8 +340,8 @@ python3 <skill>/scripts/check_variant.py "$VARIANT" --base "$BASE" --keywords ke
 Never put a gap keyword on a plain line of `keywords.txt`. The gate fails a
 missing keyword, and that pressure is how a stretched bullet gets written.
 
-**No LaTeX in this session** (`pdflatex` missing and not installable, as in
-some chat apps): add `--source-only`. It runs every check that reads the
+**No LaTeX in this session** (no `pdflatex`, or no XeLaTeX for a
+`fontspec` layout, and not installable, as in some chat apps): add `--source-only`. It runs every check that reads the
 `.tex` (keywords against its text) and lists the PDF checks under `NOT
 CHECKED without a PDF`; its result reads `PASS (source only)`. That is not a
 passed gate: compile the `.tex` elsewhere (the Overleaf steps in
@@ -353,7 +353,8 @@ The script compiles twice (`hyperref` settles on the second pass) and
 prints PASS / WARN / FAIL per gate: page count and page-1 bullet split;
 one-line sub-heading and `pdftitle` vs. the role heading; placed keywords
 present (gaps listed, open asks WARN); owner spellings; sentence shape,
-density WARNs (bullet/sentence/summary length), and banlist; base metrics kept (step 7's `# drop:` covers an approved cut);
+density WARNs (bullet/sentence/summary length), and banlist; base figures kept and
+none replaced by an unrecorded one (step 7's `# drop:` covers an approved cut);
 the config's scope lists and quoted `Do not write` phrases; no unescaped
 `%`; and the ATS text layer (ASCII-hyphen date ranges, no `(cid:N)` or
 U+FFFD, the email as printed text). Fix every FAIL. Read the WARNs: they
@@ -460,8 +461,8 @@ gate reads the source for that reason. Add a recurring misspelling to
 
 **Skills-only terms.** Skills with light, coursework or side-project
 exposure belong in `skills_only` in the config: they may appear in the
-skills section (with an honest qualifier where it helps), never in a
-work-experience bullet, a years claim, or the summary.
+skills section (with an honest qualifier where it helps) and in a Projects
+section's bullets, never in a work-experience bullet, a years claim, or the summary.
 
 **Wording.** `bullet-craft.md` holds the register, sentence-shape rules,
 verb ceiling (with the parenthetical-attribution construction), banlist,

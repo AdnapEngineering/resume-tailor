@@ -10,6 +10,8 @@
   "custom_scope_fails": [],
   "tagline_parts": [],
   "noun_opening_allowlist": [],
+  "banlist_allow": [],
+  "latex_engine": "",
   "excluded_companies": [],
   "forbidden_sections": [],
   "misspelled": [],
