@@ -16,7 +16,7 @@ Usage:
                  whole term ("APIs" or "mentored" count for API or mentor; "JavaScript"
                  doesn't count for Java).
                  Lines starting with # are skipped; "# gap: X" records a JD keyword
-                 with no evidence (a coverage gap), "# ask: X" one that may be real
+                 with no evidence (a coverage gap; FAIL if the page claims it), "# ask: X" one that may be real
                  but unrecorded (a question for the candidate), "# drop: X" a base
                  figure the candidate approved leaving out, and the report lists each
   --config       path to config.json (default: <profile>/config.json)
@@ -765,6 +765,84 @@ def keyword_extracts(keyword, flat):
     return re.search(lead + re.escape(kw) + tail, flat) is not None
 
 
+def gap_terms(gap):
+    """(terms, plain): the terms a '# gap:' line names, and whether it is one bare term. A note or a
+    list ("Spanish (fluent)", "Go / Rust") may mean less than the term itself, so it isn't plain."""
+    named = re.split(r"\s*[(;\u2013\u2014]|\s+-+\s", gap, maxsplit=1)[0]
+    terms = [s.strip().rstrip(".,:") for s in re.split(r"\s+/\s+|,\s+|\s+or\s+", named)]
+    return [s for s in terms if s], gap.strip() == named.strip() and len(terms) == 1
+
+
+def on_page(term, page):
+    """True when a term is on the page as a whole. A one-word name keeps its case, so the language
+    Go isn't found in "go live"."""
+    rx = r"[-\s]+".join(re.escape(w) for w in re.split(r"[-\s]+", term) if w)
+    exact = " " not in term and term != term.lower()
+    return re.search(rf"(?<![A-Za-z0-9]){rx}s?(?![A-Za-z0-9+#])", page, 0 if exact else re.I) is not None
+
+
+def page_words(body):
+    return " ".join(plain(body).replace("\\", "").split())
+
+
+# The verb ladder in bullet-craft.md ("The verb ceiling"), weakest first. A verb that isn't listed
+# ("ran", "cut", "wrote") says the candidate did the work, like "built". "Managed" sits on top
+# because it claims direct reports, which leading a project doesn't.
+DID_THE_WORK = 3
+VERB_LADDER = [
+    (1, "contributed contributing contribute assisted assisting assist helped helping help participated participating participate"),
+    (2, "supported supporting support"),
+    (3, "built building build implemented implementing implement delivered delivering deliver"),
+    (4, "owned owning own"),
+    (5, "led leading lead headed heading head directed directing direct"),
+    (6, "designed designing design created creating create architected architecting architect"),
+    (7, "managed managing manage supervised supervising supervise oversaw overseeing oversee"),
+]
+VERB_RANK = {w: rank for rank, words in VERB_LADDER for w in words.split()}
+VERB_FAMILY = {w: words.split()[i // 3 * 3] for _, words in VERB_LADDER for i, w in enumerate(words.split())}
+# Where a bullet says what the candidate did: its opening, a new sentence or clause, or "by leading".
+# "led by", "designed for" and "managed services" say something else.
+CLAIM_VERB = re.compile(
+    r"(?:^|[.;,:]\s+(?:and\s+|then\s+)?|\b(?:and|by|while|then)\s+)(" + "|".join(sorted(VERB_RANK, key=len, reverse=True))
+    + r")\b(?!-)(?!\s+(?:by|services?|care)\b)", re.I)
+# "(team led by the sales manager)": someone else's part in the work
+CREDIT = re.compile(r"\b(?:led|owned|run|managed|headed|directed|overseen|designed)\s+by\s+(?:the|a|an|our|my|another)\s+[\w' -]+", re.I)
+
+
+def one_line(tex):
+    return " ".join(plain(tex).split())
+
+
+def claim_verbs(text):
+    """The ladder verbs a bullet claims for the candidate: (base form, rank, the next few words)."""
+    t = one_line(text)
+    out = []
+    for m in CLAIM_VERB.finditer(t):
+        verb = m.group(1).lower()
+        after = [w for w in re.findall(r"[a-z]{3,}", t[m.end():].lower()) if w not in STOPWORDS][:4]
+        out.append((VERB_FAMILY[verb], VERB_RANK[verb], set(after)))
+    return out
+
+
+def stronger_verb(base, variant, base_bullets=()):
+    """(old verb, new verb) when a rewritten bullet claims a bigger part in the work than its base
+    bullet does, else None. A verb the base bullet already uses isn't an upgrade, and neither is a
+    clause moved in from another base bullet that uses the same verb for the same work."""
+    # "led by the manager" and "(director-led)" are other people's verbs, not ones the bullet already uses
+    own = re.sub(r"\b\w+ by (?:the|a|an|our|my|another)\b|-led\b", " ", one_line(base).lower())
+    used = {VERB_FAMILY.get(w, w) for w in re.findall(r"[a-z]+", own)}
+    b_open, v_open = (next(iter(re.findall(r"[A-Za-z]+", one_line(t))), "").lower() for t in (base, variant))
+    b_rank = max([VERB_RANK.get(b_open, DID_THE_WORK), *(rank for _, rank, _ in claim_verbs(base))])
+    claims = claim_verbs(variant)
+    if v_open not in VERB_RANK:
+        claims.append((v_open, DID_THE_WORK, set()))
+    elsewhere = [c for t in base_bullets for c in claim_verbs(t)]
+    up = [(rank, verb) for verb, rank, after in claims
+          if rank > b_rank and verb not in used
+          and not any(verb == v and len(after & words) >= 2 for v, _, words in elsewhere)]
+    return (b_open, max(up)[1]) if up else None
+
+
 # "Level I trauma", "Title I school", "Analyst I": the numeral, not the pronoun
 ROMAN_AFTER = NUMBERED | {
     "category", "chapter", "division", "factor", "group", "schedule", "war",
@@ -1263,14 +1341,29 @@ def main():
                 if tok.strip():
                     approved_drops |= atoms(norm_metric(metric_src(tok.strip())))
         missing = [k for k in kws if not any(keyword_extracts(k, f) for f in flats)]
+        page = page_words(body)
+        claimed_gaps = [] if is_base else [g for g in gaps if any(on_page(t, page) for t in gap_terms(g)[0])]
+        left_out = [g for g in gaps if g not in claimed_gaps]
         record(
             "PASS" if not missing else "FAIL",
             "ats",
             f"{len(kws) - len(missing)}/{len(kws)} JD keywords "
             + ("appear in the .tex text (the PDF check runs with the PDF)" if a.source_only else "extract")
             + (f"; missing: {missing}" if missing else "")
-            + (f"; declared gaps (not placed): {gaps}" if gaps else ""),
+            + (f"; declared gaps (not placed): {left_out}" if left_out else ""),
         )
+        if claimed_gaps:
+            base_page = ""
+            if base_path and os.path.exists(base_path):
+                base_page = page_words(body_of(open(base_path, encoding="utf-8").read()))
+            added = [g for g in claimed_gaps if gap_terms(g)[1] and not on_page(gap_terms(g)[0][0], base_page)]
+            if added:
+                record("FAIL", "scope", f"declared gap(s) claimed on the page: {added} (cut the claim, or, if it's real, "
+                                        "record it in evidence-bank.md and drop the '# gap:' line)")
+            unclear = [g for g in claimed_gaps if g not in added]
+            if unclear:
+                record("WARN", "scope", f"declared gap(s) that the page also mentions: {unclear} (check the page doesn't "
+                                        "claim the missing part, and word the line as just that, such as '# gap: fluent Spanish')")
         if asks:
             record(
                 "WARN",
@@ -1524,6 +1617,27 @@ def main():
                 "evidence",
                 f"metrics in neither the base nor the evidence bank (confirm with user): {new}",
             )
+        # ---- a kept bullet claims no more of the work than its base bullet (bullet-craft.md, "The verb ceiling") ----
+        # Each variant bullet against the base bullet it's closest to: a loose match can pair it with several.
+        b_sigs = [bullet_sig(it, b_strip) for it in b_items]
+        origin = {}
+        for i, (v_lbl, v_words) in enumerate(v_sigs):
+            near = [(bool(b_lbl and v_lbl == b_lbl), len(b_words & v_words) / max(1, min(len(b_words), len(v_words))), -j)
+                    for j, (b_lbl, b_words) in enumerate(b_sigs)
+                    if (b_lbl and v_lbl == b_lbl) or len(b_words & v_words) >= 3]
+            if near and (max(near)[0] or max(near)[1] >= 0.4):
+                origin.setdefault(-max(near)[2], []).append(v_prose[1 + i])
+        for j, became in sorted(origin.items()):
+            b_text = b_prose[1 + j]
+            for v_text in became:
+                up = stronger_verb(b_text, v_text, b_prose[1:])
+                if up:
+                    record("WARN", "scope", f"stronger verb than the base bullet: '{up[0]}' became '{up[1]}' (check its "
+                                            f"ceiling in evidence-bank.md): {one_line(v_text)[:70]}…")
+            credit = CREDIT.search(one_line(b_text))
+            if credit and not any(CREDIT.search(one_line(v)) or "-led" in v for v in became):
+                record("WARN", "scope", f"credit to someone else is gone: '{credit.group(0).strip()}' (keep it, or an "
+                                        "equivalent, where the bullet still describes that work)")
         for par in sorted(set(re.findall(r"\([^()]*-led\b[^)]*\)", bbody))):
             if par not in body:
                 record(

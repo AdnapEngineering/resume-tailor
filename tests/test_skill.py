@@ -1247,6 +1247,90 @@ class TestGateAcrossCareers(Base):
         self.assertIn("month-name date range with an en-dash", "\n".join(lines(r.stdout, "WARN")))
 
 
+class TestClaims(Base):
+    """A tailored resume claims no more than its base: declared gaps, verbs and credits.
+    --source-only, so these need no LaTeX."""
+
+    KEYWORDS = "Salesforce\n# ask: deals over $100K ACV\n"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cv = load_script_module("check_variant_claims", "check_variant.py")
+
+    def gate(self, edit=None, keywords=KEYWORDS):
+        """Gate the worked example's base after one edit, against the untouched base."""
+        tex, kw = os.path.join(self.tmp, "variant.tex"), os.path.join(self.tmp, "keywords.txt")
+        src = read(SALES_BASE)
+        for old, new in [edit] if edit else []:
+            self.assertEqual(src.count(old), 1, old)
+            src = src.replace(old, new)
+        write(tex, src)
+        write(kw, keywords)
+        return run("check_variant.py", tex, "--base", SALES_BASE, "--keywords", kw, "--source-only", home=self.home)
+
+    def scope(self, r, level):
+        return [l for l in lines(r.stdout, level) if "] scope:" in l]
+
+    def test_a_declared_gap_on_the_page_fails(self):
+        edit = ("used on every deal.", "used on every deal in NetSuite.")
+        r = self.gate(edit, "Salesforce\n# gap: NetSuite\n# gap: Tableau\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("declared gap(s) claimed on the page: ['NetSuite']", r.stdout)
+        self.assertIn("declared gaps (not placed): ['Tableau']", r.stdout)
+        clean = self.gate(None, "Salesforce\n# gap: NetSuite\n")
+        self.assertEqual(clean.returncode, 0, clean.stdout)
+        self.assertFalse(self.scope(clean, "WARN") + self.scope(clean, "FAIL"), clean.stdout)
+
+    def test_a_gap_that_may_be_narrower_than_the_term_only_warns(self):
+        edit = ("used on every deal.", "used on every deal in NetSuite.")
+        for gap in ("NetSuite (administration)", "NetSuite / SAP"):
+            with self.subTest(gap):
+                r = self.gate(edit, f"Salesforce\n# gap: {gap}\n")
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertIn(f"declared gap(s) that the page also mentions: ['{gap}']", r.stdout)
+        in_base = self.gate(None, "Salesforce\n# gap: MEDDICC\n")  # the base already says it
+        self.assertEqual(in_base.returncode, 0, in_base.stdout)
+        self.assertIn("that the page also mentions: ['MEDDICC']", in_base.stdout)
+
+    def test_gap_terms_match_whole_words_and_names_keep_their_case(self):
+        on_page = self.cv.on_page
+        for term, page in (("Go", "services in Go, and more"), ("LLM", "tuned LLMs"), ("multi-tenant", "a multi tenant app"),
+                           ("C++", "wrote C++ and C"), ("lifecycle email", "Lifecycle email campaigns")):
+            self.assertTrue(on_page(term, page), (term, page))
+        for term, page in (("Go", "the go live date"), ("Java", "JavaScript"), ("C", "C++ and C#"), ("React Native", "React")):
+            self.assertFalse(on_page(term, page), (term, page))
+
+    def test_a_stronger_verb_and_a_lost_credit_warn(self):
+        r = self.gate(("Ran discovery and MEDDICC call reviews for 4 new reps in onboarding (team led by the sales manager)",
+                       "Led discovery and MEDDICC call reviews for 4 new reps in onboarding"))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("stronger verb than the base bullet: 'ran' became 'led'", r.stdout)
+        self.assertIn("credit to someone else is gone: 'led by the sales manager'", r.stdout)
+
+    def test_verbs_follow_the_ladder(self):
+        up = self.cv.stronger_verb
+        for base, variant, verbs in (
+            ("Contributed to a billing rewrite.", "Built a billing rewrite.", ("contributed", "built")),
+            ("Helped cut costs 12\\%.", "Cut costs 12\\% across the unit.", None),  # "cut" was already there
+            ("Supported the Epic rollout.", "Ran the Epic rollout.", ("supported", "ran")),
+            ("Built the forecast model.", "Owned the forecast model.", ("built", "owned")),
+            ("Led the audit project.", "Managed the audit team.", ("led", "managed")),
+            ("Cut costs 12\\% with a new schedule.", "Cut costs 12\\% by leading a new schedule.", ("cut", "led")),
+            ("Led the audit project.", "Built the audit checklist.", None),
+            ("Built a site and led its launch.", "Led a site launch.", None),
+            ("Ran the site for a team.", "Ran the site, designed by an agency.", None),
+            ("Ran the ward.", "Ran the ward on managed care plans.", None),
+        ):
+            with self.subTest(variant):
+                self.assertEqual(up(base, variant), verbs)
+
+    def test_a_clause_moved_from_another_bullet_is_not_an_upgrade(self):
+        base, moved = "Cut load time by 1s.", "Created incident dashboards and runbooks."
+        merged = "Cut load time by 1s; created incident dashboards and runbooks."
+        self.assertEqual(self.cv.stronger_verb(base, merged), ("cut", "created"))
+        self.assertIsNone(self.cv.stronger_verb(base, merged, [base, moved]))
+
+
 class TestBank(Base):
     """bank.py: one entry at a time from the profile's evidence bank."""
 

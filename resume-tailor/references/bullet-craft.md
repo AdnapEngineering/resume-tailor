@@ -225,7 +225,9 @@ lists in your config (`skills_only`, `off_surface`, `do_not_write`,
 once each, while the change set is built.
 
 1. **Scope gate.** Every verb sits at or under its ceiling. Every
-   parenthetical attribution the base carries survives.
+   parenthetical attribution the base carries survives. The script WARNs when a
+   bullet's verb is stronger than its base bullet's, or a "led by" credit is
+   gone; it can't judge a new bullet, so check those against the bank.
 2. **Evidence gate.** Every claim traces to a line in the evidence bank.
    Every base metric is still present, unrounded.
 3. **Shape gate.** Sentence-shape rules and banlist pass on all `\item`
