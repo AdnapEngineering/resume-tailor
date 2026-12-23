@@ -72,8 +72,8 @@ is the directory containing this `SKILL.md`, e.g. `resume-tailor/`):
   gate reads in a base `.tex`, and how other LaTeX layouts are read.
 - [`scripts/init_profile.py`](./scripts/init_profile.py): drafts the profile from the user's resume in
   any format (LaTeX, `.docx`, PDF, Markdown, text).
-- [`scripts/check_variant.py`](./scripts/check_variant.py): the mechanical gates (step 8) and
-  `--check-setup`.
+- [`scripts/check_variant.py`](./scripts/check_variant.py): the mechanical gates (step 8),
+  `--check-setup`, and `--compare` (a converted base against the original file).
 - [`scripts/bank.py`](./scripts/bank.py): prints the evidence bank by entry, and searches it (step 5).
 - [`scripts/check_application.py`](./scripts/check_application.py): reads the posting's application form
   (cover letter field, written questions) for step 10.

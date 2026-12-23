@@ -44,7 +44,11 @@ The lists named in the table (`skills_only`, `do_not_write` and the rest) are yo
 
 The script compares each tailored version with your base resume. You can change the headline at the top to match the job, shorten dates to years, cut an old job or write BSN for Bachelor of Science in Nursing. You can't change who you worked for, the title you held, when, or what you're licensed to do. No setting turns this off. If your base resume has a mistake, fix it there first.
 
-The script can't tell whether your base resume is true. It only makes sure tailoring doesn't change it.
+The script can't tell whether your base resume is true. It only makes sure that tailoring doesn't change it, and `--compare` shows you what changed when it was converted.
+
+### After converting to LaTeX
+
+`check_variant.py Your_Name_Resume.tex --compare resume.docx` lists what differs between a new LaTeX base and the file it came from: employers, titles, dates, credentials, contact details, numbers and bullets. It never fails anything. Go through the list and fix what shouldn't have changed.
 
 ## Stronger verbs
 

@@ -26,7 +26,9 @@ It reads your resume and writes to the profile folder:
 - **`evidence-bank.md`**: every employer, role, and bullet from your resume, each with TODO notes for its **Ceiling** and **Do not write** lines.
 - **`recent-applications.md`**: an empty index for the applications you send.
 
-Existing files are never overwritten unless you pass `--force`. Outside the bundled template, the reader works from section headings ("Experience", "Skills"…) and bullet markers, so give the drafted bank a quick read and fix anything it split wrong.
+Your education, licenses and certifications go in the bank too, copied word for word. License numbers are left out.
+
+Existing files are never overwritten unless you pass `--force`. Outside the bundled template, the reader works from section headings ("Experience", "Military Service", "Licenses"…), dates and bullet markers. It prints the jobs it found and a `CHECK:` line for anything it couldn't place, so give the drafted bank a quick read and fix anything it split wrong.
 
 **Two-column or designed PDF?** If the reader finds no bullets, or says your PDF has two columns side by side, skip the evidence bank for now (none is written) and do Step 2 first. A sidebar layout's text comes out with the columns mixed together, and PDFs exported from a browser or design tool often carry no bullet marks. Running `init_profile.py` on the LaTeX version then drafts the bank from it.
 
@@ -63,6 +65,14 @@ Restyle anything, but keep these forms (all four templates use them). This is al
 | PDF title | `pdftitle={Your Name --- Role Title}` ending in the role heading's words | PDF-title check |
 
 Keep page breaks automatic. A two-column layout built from separate column blocks with a `\clearpage` between them leaves a marker that has to move by hand every time bullets move; `paracol` (as in the sidebar template) breaks both columns for you.
+
+If the LaTeX version was made from a Word, PDF or text file, check that nothing changed on the way:
+
+```bash
+python3 resume-tailor/scripts/check_variant.py ~/Documents/resumes/Your_Name_Resume.tex --compare ~/Downloads/resume.docx
+```
+
+It lists every employer, title, date, credential, number and bullet that differs. Every later check trusts this file, so a mistake here ends up on every resume you send.
 
 Then point your profile at it (your evidence bank is kept):
 
@@ -128,7 +138,7 @@ Also record how each number was measured, whether it has a baseline (a relative 
 | `sentence_max_words`, `bullet_max_words`, `summary_max_words` | Length limits; going over is a WARN | `50` for `bullet_max_words` on a dense one-pager |
 | `excluded_companies` | Employers or industries the skill flags before working | `["Acme Defense"]` |
 | `forbidden_sections` | Section headings you've cut; **FAIL** if one comes back | `["Objective", "Core Competencies"]` |
-| `misspelled` | Extra owner-spelling checks | `{"pattern": "\\bQuickbooks\\b", "right": "QuickBooks"}` |
+| `misspelled` | Extra owner-spelling checks | `{"pattern": "\\bPointclickcare\\b", "right": "PointClickCare"}` |
 | `accepted_warnings` | WARNs on your base that come from your layout and can't be fixed without changing its look: each prints as **ACCEPTED** with its reason instead of WARN. Never for content warnings or FAILs | `{"pattern": "couldn't isolate the tagline", "reason": "tagline is pills in the header band; checked by eye"}` |
 | `layout_notes` | Hand upkeep your base layout needs, which every tailored version must repeat. The skill applies each one when it builds a variant. Best left empty: prefer a layout with none | `"The page break is the \\clearpage between the two paracol blocks: move it when bullets move between pages."` |
 

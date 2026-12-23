@@ -9,7 +9,7 @@ repo stays safe to share and to `git pull`.
 Usage:
   check_variant.py [VARIANT.tex] [--base BASE.tex] [--keywords KW.txt]
                    [--config CONFIG.json] [--no-compile | --source-only]
-                   [--max-pages N] [--check-setup]
+                   [--max-pages N] [--check-setup] [--compare ORIGINAL]
 
   --base         canonical base .tex (defaults to base_resume in config.json)
   --keywords     one JD keyword per line; each must appear in the extracted PDF text as a
@@ -27,6 +27,9 @@ Usage:
                  list the PDF checks as NOT CHECKED. Compile elsewhere, put the PDF next
                  to the .tex, and rerun with --no-compile for the full gate
   --max-pages    maximum allowed PDF page count (overrides config.json max_pages)
+  --compare      after converting a resume to LaTeX: list what differs between ORIGINAL (the
+                 Word, PDF, text or .tex file it came from) and VARIANT.tex (default:
+                 base_resume). For the user to go through; it never fails
   --check-setup  verify system tools (the LaTeX engine, pdfinfo, pdftotext), config.json,
                  base_resume, and how much of evidence-bank.md is still TODO
 
@@ -45,6 +48,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import init_profile  # noqa: E402  (reads employers, titles and dates in any layout)
+from words import IRREGULAR, PRESENT, opens_with_verb  # noqa: E402
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 REPO_ROOT = os.path.dirname(SKILL_DIR)
@@ -112,6 +116,15 @@ MISSPELLED = [
     (r"\bMixPanel\b", "Mixpanel"),
     (r"\bDataDog\b", "Datadog"),
     (r"\bPostgresql\b", "PostgreSQL"),
+    (r"\bQuickbooks\b|\bQuick Books\b", "QuickBooks"),
+    (r"\bHubspot\b", "HubSpot"),
+    (r"\bLinkedin\b|\bLinked In\b", "LinkedIn"),
+    (r"\bPowerpoint\b|\bPower Point\b", "PowerPoint"),
+    (r"\bSales[Ff]orce\.com\b|\bSalesForce\b", "Salesforce"),
+    (r"\bYoutube\b", "YouTube"),
+    (r"\bWordpress\b", "WordPress"),
+    (r"\bAutocad\b|\bAuto CAD\b", "AutoCAD"),
+    (r"\bServsafe\b|\bServeSafe\b", "ServSafe"),
 ]
 
 BANLIST = [
@@ -143,40 +156,6 @@ HEADINGS = re.compile(
     r"awards|volunteer(?: experience)?|clinical experience|leadership)\s*$",
     re.I,
 )
-IRREGULAR = {
-    "built", "led", "ran", "wrote", "cut", "rebuilt", "made", "drove", "took", "set",
-    "grew", "caught", "brought", "taught", "won", "held", "kept", "shipped", "split",
-    "spun", "began", "chose", "found", "gave", "met", "put", "sent", "shot", "sold",
-    "oversaw", "rewrote",
-    "beat", "became", "bid", "bore", "bought", "broadcast", "broke", "cast", "cowrote", "dealt",
-    "drew", "fed", "felt", "flew", "forecast", "foresaw", "fought", "got", "hit", "knew", "laid",
-    "left", "lent", "let", "lit", "lost", "meant", "outbid", "outgrew", "outsold", "overcame",
-    "overtook", "paid", "quit", "read", "rebid", "redid", "redrew", "remade", "reset", "resold",
-    "rode", "rose", "said", "sang", "sat", "saw", "shrank", "sought", "spent", "spoke", "spread",
-    "stood", "strove", "struck", "swam", "swept", "swung", "thought", "threw", "told", "undertook",
-    "underwent", "underwrote", "upheld", "withdrew", "withheld", "wove",
-}
-# Verbs that open a bullet in the present tense, accepted only under a role that is still running.
-PRESENT = set("""
-    accelerate achieve act adapt administer advise advocate align analyze answer apply architect arrange
-    assemble assess assign assist audit author automate balance bill brief bring budget build buy calculate
-    calibrate care carry chair champion check clean close coach collaborate collect communicate compile
-    complete compose conduct configure consult contribute control convert coordinate counsel create
-    cultivate curate cut debug define deliver deploy design develop diagnose direct dispense document
-    draft draw drive earn edit educate enable enforce engineer ensure establish estimate evaluate examine
-    execute expand facilitate file forecast forge formulate foster fulfill generate grade grow guide handle
-    head help hire host identify implement improve increase influence inform inspect install instruct
-    integrate interpret interview investigate keep launch lead liaise lift lower maintain make manage map
-    measure mediate mentor migrate model moderate modernize monitor negotiate obtain onboard operate
-    optimize order orchestrate organize originate outline overhaul oversee own partner perform pilot pitch
-    plan position prepare present prevent price process procure produce program promote propose prospect
-    protect provide publish purchase qualify raise rebuild reconcile record recruit redesign reduce refine
-    renew repair replace report represent research resolve respond restore review revise run safeguard scale
-    schedule screen secure select sell serve service set shape ship source speak specify staff standardize
-    steer streamline strengthen structure supervise supply support survey sustain synthesize tailor teach
-    test track train transform translate transport treat triage troubleshoot tune tutor underwrite unify
-    update upgrade validate verify visit win work write
-""".split())
 METRIC = re.compile(
     r"(?:p\d{2}\s*[A-Za-z]*\s*[−-]\s*\d+(?:\.\d+)?\s*s)"          # p99 −0.5s
     r"|(?:~?\d+(?:\.\d+)?\s*\\?%\s*(?:→|\\to|\$\\rightarrow\$|->)\s*~?\d+(?:\.\d+)?\s*\\?%)"  # 40%→80%
@@ -848,12 +827,13 @@ def stronger_verb(base, variant, base_bullets=()):
 
 
 # ---- facts a tailored resume may never change: who, where, what title, when, and which credentials ----
-def norm_fact(s):
-    """Lowercase words and numbers only, so markup and punctuation don't count as a change."""
+def norm_fact(s, spelled_out=True):
+    """Lowercase words and numbers only, so markup and punctuation don't count as a change. With
+    spelled_out, RN and Registered Nurse read the same."""
     s = re.sub(r"\\(?:hfill|quad|qquad|par|newline)\b|\\\\|\$\\[A-Za-z]+\$|\\,", " ", plain(s)).replace("\\&", " and ").replace("&", " and ")
     s = re.sub(r"(?<=\b[A-Za-z])\.(?=[A-Za-z]\b|\s|,|$)", "", re.sub(r"\\[A-Za-z]+\*?", " ", s))  # B.S. -> BS
     s = re.sub(r"[^a-z0-9+#]+", " ", s.lower()).strip()
-    return " ".join(SAME_CREDENTIAL.get(w, w) for w in s.split())
+    return " ".join(SAME_CREDENTIAL.get(w, w) if spelled_out else w for w in s.split())
 
 
 # One credential, two spellings: both read as the long form.
@@ -1090,15 +1070,6 @@ def participial_clauses(t):
             continue
         out.append(word)
     return out
-
-
-def opens_with_verb(word, current):
-    """True for a past-tense opening verb or, under a role that is still running, a present-tense one."""
-    w = re.sub(r"^(?:co|re|pre|out|over|under|cross)-", "", word)
-    if w.endswith("ed") or w in IRREGULAR:
-        return True
-    return current and (w in PRESENT or (w.endswith("s") and (w[:-1] in PRESENT or w[:-2] in PRESENT
-                                                              or w[:-3] + "y" in PRESENT)))
 
 
 def word_limit(cfg, key, default):
@@ -1381,6 +1352,79 @@ def check_facts(src, body, tex_path, base_path, bank_text, not_run):
     return {norm_fact(c) for c in unproven}
 
 
+def compare_original(original, base):
+    """What changed when a resume was converted to LaTeX. Every later check trusts the base resume, so
+    this is the one place a slip in the conversion can be caught. Prints; never fails the resume."""
+    for path in (original, base):
+        if not os.path.isfile(path):
+            print(f"Can't compare: no file at '{path}'", file=sys.stderr)
+            return 2
+    with open(base, encoding="utf-8") as f:
+        src = f.read()
+    body = body_of(src)
+    o_lines = [re.sub(r"^(?:#+|[-*•])\s+", "", ln.replace("**", "")) for ln in init_profile.lines_of(original)]
+    layout = ("begin", "renewcommand", "setlength", "fontsize", "vspace", "hspace", "columnratio", "setcolumnwidth", "color", "rule")
+    # what prints: -- as a dash, and \\til / \\textasciitilde as the ~ in "~30%" (a bare ~ is only a space)
+    shown = re.sub(r"\\(?:til|textasciitilde)\b(?:\{\})?\s?", "\x01", drop_cmds(body, layout)).replace("--", "–")
+    o_text, b_text = " ".join(o_lines), source_text(shown).replace("\x01", "~")
+    if len(o_text.split()) < 30:
+        print(f"Can't compare: found almost no text in {original} (a scan or an image?). Compare the two by eye.", file=sys.stderr)
+        return 2
+    o_norm, b_norm = norm_fact(o_text), norm_fact(b_text)
+    (old, _), (new, _) = init_profile.read_any(original), init_profile.read_any(base)
+    missing, added = [], []
+
+    def facts(kind, items, text, out, spelled_out=True):
+        """Lists the parts of each fact ("Charge Nurse, Medical ICU") that the other version doesn't have."""
+        text = norm_fact(text, spelled_out)
+        for item in dict.fromkeys(items):
+            parts = [p.strip() for p in re.split(r"[,|·/]|\s[–—-]\s", no_note(item))]
+            gone = [p for p in parts if norm_fact(p) and not has_fact(text, norm_fact(p, spelled_out))]
+            if gone:
+                out.append(f"{kind}: {', '.join(gone)}")
+
+    for parsed, text, out in ((old, b_text, missing), (new, o_text, added)):
+        facts("employer", [c["name"] for c in parsed["companies"]], text, out)
+        # as written: an RN license in the original doesn't make "Registered Nurse" a title it gives
+        facts("job title", [t for c in parsed["companies"] for t, _ in c["roles"] if t != "Role"], text, out, spelled_out=False)
+        facts("education or credential", [t for _, t in parsed["credentials"]], text, out)
+
+    def dates(text):
+        return {date_points(m.group(0)): m.group(0) for m in init_profile.DATE.finditer(text)}
+
+    def contacts(text):
+        return ({e.lower(): e for e in EMAIL.findall(text)}
+                | {re.sub(r"\D", "", p)[-10:]: p.strip() for p in PHONE.findall(text)})
+
+    def figures(text):
+        for rx in (init_profile.DATE, EMAIL, PHONE, re.compile(r"\S*(?:/\S*\.|\.com|www\.)\S*")):
+            text = rx.sub(" . ", text)
+        text = init_profile.LICENSE_NUMBER.sub(" ", text)
+        return {x: x for x in atoms_of(units(text) | counts(text))}
+
+    for kind, read in (("date", dates), ("contact detail", contacts), ("figure", figures)):
+        was, now = read(o_text), read(b_text)
+        missing += [f"{kind}: {was[k]}" for k in was if k not in now]
+        added += [f"{kind}: {now[k]}" for k in now if k not in was]
+    reworded, unmatched = ([t for c in parsed["companies"] for _, t in c["bullets"] if not has_fact(text, norm_fact(t))]
+                           for parsed, text in ((old, b_norm), (new, o_norm)))
+
+    print(f"=== {os.path.basename(base)} compared with the original, {os.path.basename(original)} ===")
+    for head, items in (("In the original, not in the LaTeX version", missing), ("In the LaTeX version, not in the original", added),
+                        ("Bullets in the original that aren't word for word in the LaTeX version", reworded),
+                        ("Bullets in the LaTeX version that aren't word for word in the original", unmatched)):
+        if items:
+            print(f"\n{head}:")
+            print("\n".join(f"  - {i}" for i in items))
+    if original.lower().endswith(".pdf") and init_profile.pdf_is_multi_column(original):
+        print("\nThe original has two columns, so its text reads mixed together: some of these may be false alarms.")
+    n = len(missing) + len(added) + max(len(reworded), len(unmatched))
+    print(f"\nSUMMARY: {n} difference(s) to go through with the user, one by one." if n else
+          "\nSUMMARY: no differences found in employers, titles, dates, credentials, contact details, figures or bullets. "
+          "Still look at the two side by side.")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tex", nargs="?")
@@ -1392,6 +1436,7 @@ def main():
     mode.add_argument("--source-only", action="store_true")
     ap.add_argument("--max-pages", type=int)
     ap.add_argument("--check-setup", action="store_true")
+    ap.add_argument("--compare", metavar="ORIGINAL")
     a = ap.parse_args()
     global SOURCE_ONLY
     SOURCE_ONLY = a.source_only
@@ -1400,6 +1445,9 @@ def main():
     set_accepted(cfg)
     if a.check_setup:
         return check_setup(cfg)
+
+    if a.compare:
+        return compare_original(os.path.expanduser(a.compare), os.path.expanduser(a.tex or cfg.get("base_resume") or ""))
 
     if not a.tex:
         ap.error("give a VARIANT.tex, or --check-setup")

@@ -32,6 +32,9 @@ import re
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from words import IRREGULAR, opens_with_verb  # noqa: E402
+
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 REPO_ROOT = os.path.dirname(SKILL_DIR)
 
@@ -128,6 +131,7 @@ def parse_resume(tex_path):
     # Skills table
     skills_by_cat = []
     all_skill_tokens = []
+    row_credentials = []
     rows = [re.split(r"(?<!\\)&", r, maxsplit=1)  # the column &, not an escaped \& in "APIs \& Services"
             for tab in re.findall(r"\\begin\{tabularx\}[^\n]*\n(.*?)\\end\{tabularx\}", body, re.S)
             for r in tab.split("\\\\") if re.search(r"(?<!\\)&", r)]
@@ -138,6 +142,9 @@ def parse_resume(tex_path):
         cat_clean = plain(cat).strip()
         items_clean = plain(items_str).strip()
         if cat_clean and items_clean:
+            if CREDENTIAL_ROW.search(cat_clean):  # a license is never a light-exposure skill
+                row_credentials.append((cat_clean, without_license_number(items_clean)))
+                continue
             skills_by_cat.append((cat_clean, items_clean))
             for tok in re.split(r",\s*", re.sub(r"\([^)]*\)", "", items_clean)):
                 tok = tok.strip()
@@ -180,7 +187,13 @@ def parse_resume(tex_path):
         else:
             skills_only_detected.append(tok)
 
+    # education, licenses, awards: the sections the macros above don't cover, read as plain lines
+    rest = parse_lines(latex_to_lines(raw))
+
     return {
+        "credentials": rest["credentials"] + [c for c in row_credentials if c not in rest["credentials"]],
+        "other": rest["other"],
+        "notes": [n for n in rest["notes"] if "license or certificate" in n],
         "role_title": role_title,
         "tagline_parts": tagline_parts,
         "summary": summary,
@@ -197,17 +210,36 @@ def parse_resume(tex_path):
 # by section headings and bullet markers. The result is a draft: the evidence
 # bank interview corrects anything the heuristics got wrong.
 
-SUMMARY_SEC = re.compile(r"^(?:professional |career |executive )?(?:summary|profile|about(?: me)?|overview|objective)$", re.I)
+SUMMARY_SEC = re.compile(
+    r"^(?:(?:professional|career|executive|personal) )?(?:summary|profile|about(?: me)?|overview|objective)$"
+    r"|^(?:summary of )?qualifications$", re.I)
+# "Sales Experience", "Construction Experience"; not "Customer Experience", which is a team or a title
 EXPERIENCE_SEC = re.compile(
-    r"^(?:(?:professional|work|relevant|clinical|teaching|research|leadership|volunteer|industry)\s+)?"
-    r"(?:experience|employment(?: history)?|work history|career history|positions)$"
-    r"|^(?:projects|selected projects|leadership|volunteering|volunteer work)$", re.I)
+    r"^(?:(?!customer|user|client|patient|guest|employee|years)[\w/&-]+ (?:(?:and|&) )?){0,3}(?<!customer )(?<!user )(?<!client )"
+    r"(?<!patient )(?<!guest )(?<!employee )experience$"
+    r"|^(?:employment(?: (?:history|record))?|(?:work|career|job|service) history|positions(?: held)?)$"
+    r"|^(?:internships?|externships?|apprenticeships?|(?:clinical )?(?:rotations|placements|practicum)|student teaching|fieldwork"
+    r"|residenc(?:y|ies)|military(?: service)?|(?:board|community|public) service|community involvement"
+    r"|(?:selected )?(?:engagements|projects)|leadership|volunteering|volunteer(?: work)?)$", re.I)
 SKILLS_SEC = re.compile(
-    r"^(?:(?:technical|core|key|clinical|professional)\s+)?(?:skills|competencies|proficiencies|expertise)"
-    r"(?:\s*(?:&|and)\s*(?:tools|certifications|languages))?$|^tools(?: & technologies)?$", re.I)
+    r"^(?:(?:technical|core|key|clinical|professional|trade|computer|relevant) )?(?:skills|competencies|proficiencies|expertise|strengths)"
+    r"(?:\s*(?:&|and)\s*(?:tools|certifications|languages|equipment|abilities))?$|^areas of expertise$|^skills summary$"
+    r"|^(?:tools|equipment|software)(?:\s*(?:&|and)\s*(?:technologies|equipment|software))?$", re.I)
+# what someone is qualified to do: copied into the evidence bank word for word
+CREDENTIAL_SEC = re.compile(
+    r"^(?:(?:professional|current|active) )?(?:education|certifications?|certificates|licen[cs]es?|licensure|credentials|registrations?"
+    r"|(?:security )?clearances?|training|courses|coursework|professional development|academic background)"
+    r"(?:\s*(?:&|and|,)\s*(?:education|training|certifications?|licen[cs]es?|licensure|credentials|registrations?|professional development|awards))*$",
+    re.I)
+# a row of the skills section that holds licenses, not skills ("Certifications: RN, CCRN")
+CREDENTIAL_ROW = re.compile(r"\b(?:certifications?|certificates|licen[cs]es?|licensure|credentials|registrations?)\b", re.I)
 OTHER_SEC = re.compile(
-    r"^(?:education|certifications?|licenses?(?: (?:&|and) certifications)?|awards|honors|publications|"
-    r"languages|interests|references|training|affiliations|memberships|courses|coursework)$", re.I)
+    r"^(?:awards|honou?rs|(?:awards|honou?rs) (?:&|and) (?:awards|honou?rs|recognition)|publications|presentations|patents|grants"
+    r"|exhibitions|performances?(?: credits)?|languages|interests|hobbies|(?:professional )?(?:affiliations|memberships)"
+    r"|(?:career|selected) (?:highlights|accomplishments|achievements)|accomplishments|achievements)$", re.I)
+# other people's names and numbers: never copied
+SKIPPED_SEC = re.compile(r"^(?:(?:professional )?references|interests|hobbies)$", re.I)
+KNOWN_SECS = (SUMMARY_SEC, EXPERIENCE_SEC, SKILLS_SEC, CREDENTIAL_SEC, OTHER_SEC, SKIPPED_SEC)
 LOCATION = re.compile(r"(?:[A-Z][\w.'-]*(?: [A-Z][\w.'-]*)*(?:, ?(?:[A-Z]{2}|[A-Z][a-z]+(?: [A-Z][a-z]+)?)| [A-Z]{2})"
                       r"(?: \((?:[Rr]emote|[Hh]ybrid)\))?|Remote|Hybrid)")
 MARKS = "-*•▪◦●■–·∙‣⁃"
@@ -269,10 +301,12 @@ def latex_to_lines(raw):
             bullets.append(d.group(1))
     for n in bullets:
         body = re.sub(rf"\\{n}\b", "\n- ", body)
-    body = re.sub(r"\\\w*section\*?\{([^}]*)\}", r"\n# \1\n", body)
+    body = re.sub(r"\\(?:\w*section\*?|sectionhead)\{([^}]*)\}", r"\n# \1\n", body)
     body = re.sub(r"\\item\b(?:\[[^\]]*\])?", "\n- ", body)
     body = re.sub(r"\\\\(?:\[[^\]]*\])?|\\newline|\\par\b", "\n", body)
-    body = re.sub(r"\\hfill|&", " | ", body)
+    body = re.sub(r"(?<!\\)\\,", " ", body)
+    body = re.sub(r"\$\\vert\$|\\textbar\b", " | ", re.sub(r"\$\\(?:cdot|bullet)\$", " · ", body))
+    body = re.sub(r"\\hfill|(?<!\\)&", " | ", body)
     body = body.replace("\\%", "%").replace("\\&", "&").replace("\\$", "$").replace("--", "–")
     body = re.sub(r"\\(?:begin|end)\{[^}]*\}(?:\{[^}]*\}|\[[^\]]*\])*", "\n", body)
     body = re.sub(r"\\(?:vspace|hspace)\*?\{[^}]*\}", "", body)
@@ -309,7 +343,9 @@ def pdf_to_lines(path):
                        encoding="utf-8", errors="replace")
     if r.returncode != 0:
         sys.exit(f"Error: pdftotext couldn't read {path}: {r.stderr.strip()}")
-    return [" ".join(l.split()) for l in r.stdout.splitlines()]
+    lines = [" ".join(l.replace("\f", " ").split()) for l in r.stdout.splitlines()]
+    # a running header or footer ("Pat Kim | Page 2 of 2") isn't part of the resume
+    return [l for l in lines if not re.search(r"(?:^|[\s|])Page \d+(?: of \d+)?$", l) or len(l) > 80]
 
 
 def pdf_is_multi_column(path):
@@ -349,19 +385,44 @@ def heading_of(line):
     t = re.sub(r"^#+\s*", "", line).strip().strip(":").strip()
     if line.startswith("#") or (t.isupper() and 2 < len(t) < 40 and not DATE.search(t)):
         return t
-    if SUMMARY_SEC.match(t) or EXPERIENCE_SEC.match(t) or SKILLS_SEC.match(t) or OTHER_SEC.match(t):
+    if t[:1].isupper() and any(s.match(t) for s in KNOWN_SECS):
         return t
     return None
+
+
+# "RN #123456", "License No. TX-88213": the number isn't needed to tailor a resume, so it isn't copied
+LICENSE_NUMBER = re.compile(
+    r"[\s,;:(-]*(?:#|\bno\.?|\bnumber|\bnum\.?|\bid)\s*[:#]?\s*[A-Z]{0,4}[\s-]?[\dX*-]*\d{3,}\b\)?|[\s,;:(-]*\b[A-Z]{0,3}-?\d{6,}\b\)?", re.I)
+
+
+def without_license_number(line):
+    return " ".join(LICENSE_NUMBER.sub("", line).split()).strip(" ,;")
+
+
+def says_what_they_did(line):
+    """A line with no bullet mark that reads as a claim ("Wired 40 homes and passed every inspection."), not
+    as an employer, a title or a place."""
+    words = line.split()
+    if len(words) < 3 or DATE.search(line):
+        return False
+    first = re.sub(r"[^a-z-]", "", words[0].lower())
+    past = first.endswith("ed") or first in IRREGULAR
+    return past or (len(words) >= 5 and (line.endswith(".") or opens_with_verb(first, True)))
 
 
 def parse_lines(lines):
     """Plain resume lines -> the same shape parse_resume returns."""
     sec, summary, companies, skills_by_cat = None, [], [], []
     header, cur = [], None
+    credentials, other, notes = [], [], []  # [(heading, line)], and what to tell the user
+    title = ""
+    lines = [ln.strip() for ln in lines]
 
     def open_company():
         nonlocal header, cur
         text = re.sub(r"\*\*|__", "", " | ".join(header))
+        if len(DATE.findall(text)) > 1:
+            notes.append(f"more than one date range above one list of bullets, so check how it was split: {text[:120]}")
         dm = DATE.search(text)
         date = dm.group(0) if dm else ""
         if dm:
@@ -381,9 +442,37 @@ def parse_lines(lines):
         companies.append(cur)
         header = []
 
+    def close_jobs():
+        """Jobs listed with no duties under them ("Cashier, Target, 2012 - 2014") are still jobs."""
+        nonlocal header, cur
+        group, left = [], header
+        while left:
+            group.append(left.pop(0))
+            if DATE.search(group[-1]):
+                while left and LOCATION.fullmatch(left[0]):
+                    group.append(left.pop(0))
+                header = group
+                open_company()
+                group = []
+        if group and any(len(g) > 2 for g in group):
+            notes.append(f"couldn't place these lines: {' / '.join(group)[:120]}")
+        header, cur = [], None
+
+    def is_content(line, h):
+        """An all-capitals line in a list of credentials or skills that is one of them ("OSHA 30", "CCRN", "BSN, 2016")."""
+        return (sec in ("credentials", "skills", "other") and not line.startswith("#") and not any(s.match(h) for s in KNOWN_SECS)
+                and bool(re.search(r"[\d,]", h) or (" " not in h and len(h) <= 6)))
+
+    def is_employer(n, h):
+        """Under Experience, a sub-heading or an all-capitals line with a date on it, or just below it, is
+        an employer ("### Lincoln High School", "ST. VINCENT"), not a new section."""
+        if sec != "exp" or any(s.match(h) for s in KNOWN_SECS):
+            return False
+        below = [ln for ln in lines[n + 1:n + 6] if ln][:3]
+        return any(DATE.search(ln) for ln in [lines[n], *below])
+
     pending_mark = False
-    for raw in lines:
-        line = raw.strip()
+    for n, line in enumerate(lines):
         if not line:
             continue
         if LONE_MARK.match(line):  # some pdftotext versions put the bullet glyph on its own line
@@ -392,15 +481,26 @@ def parse_lines(lines):
         if pending_mark:
             line, pending_mark = "- " + line, False
         h = heading_of(line)
-        if h:
+        if h and is_employer(n, h):
+            line = h
+            if cur and not header:
+                cur = None
+        elif h and not is_content(line, h):
+            close_jobs()
+            title = h
             sec = ("summary" if SUMMARY_SEC.match(h) else "exp" if EXPERIENCE_SEC.match(h)
-                   else "skills" if SKILLS_SEC.match(h) else "other")
-            header, cur = [], None
+                   else "skills" if SKILLS_SEC.match(h) else "credentials" if CREDENTIAL_SEC.match(h)
+                   else "skipped" if SKIPPED_SEC.match(h) else "other" if sec or OTHER_SEC.match(h) else None)
+            if sec == "other" and not OTHER_SEC.match(h):
+                notes.append(f"section '{h}' isn't one it knows: kept word for word under 'Also on your resume'")
             continue
         if sec == "summary":
             summary.append(BULLET.sub("", line))
         elif sec == "skills":
             cat, sep, items = BULLET.sub("", line).partition(":")
+            if sep and CREDENTIAL_ROW.search(cat):
+                credentials.append((cat.strip(), without_license_number(items.strip())))
+                continue
             skills_by_cat.append((cat.strip(), items.strip()) if sep else ("Skills", cat.strip()))
         elif sec == "exp":
             if BULLET.match(line):
@@ -412,13 +512,28 @@ def parse_lines(lines):
                     cur["bullets"].append(((lm.group(1) or lm.group(2)).strip(), lm.group(3).strip()))
                 else:
                     cur["bullets"].append(("Bullet", btxt))
+            elif says_what_they_did(line) and (
+                    (cur and cur.get("plain") and not header) or (header and DATE.search(" ".join(header)))):
+                if header:
+                    open_company()
+                    cur["plain"] = True  # a job written as sentences, with no bullet marks
+                cur["bullets"].append(("Bullet", line))
             elif cur and cur["bullets"] and not header and not DATE.search(line) and (
                     line[:1].islower() or not re.search(r"[.!?]$", cur["bullets"][-1][1])):
                 label, text = cur["bullets"][-1]  # a wrapped bullet line (PDF, plain text)
                 cur["bullets"][-1] = (label, text + " " + line)
             else:
                 header.append(line)
-    companies = [c for c in companies if c["bullets"]]
+        elif sec == "credentials":
+            text = without_license_number(BULLET.sub("", line))
+            if text != BULLET.sub("", line).strip(" ,;"):
+                notes.append(f"left a license or certificate number out of the evidence bank ({title})")
+            if text:
+                credentials.append((title, text))
+        elif sec == "other":
+            other.append((title, BULLET.sub("", line)))
+    close_jobs()
+    companies = [c for c in companies if c["bullets"] or c["roles"][0][1]]
 
     tokens = [t.strip() for _, items in skills_by_cat for t in re.split(r",\s*|;\s*", re.sub(r"\([^)]*\)", "", items))
               if len(t.strip()) > 1]
@@ -426,22 +541,29 @@ def parse_lines(lines):
     only = [t for t in tokens if not mentioned(t, prose)]
     return {"role_title": "", "tagline_parts": [], "summary": " ".join(summary),
             "skills_by_cat": skills_by_cat, "companies": companies,
+            "credentials": credentials, "other": other, "notes": list(dict.fromkeys(notes)),
             "verified_detected": [t for t in tokens if t not in only], "skills_only_detected": only}
+
+
+def lines_of(path):
+    """A resume in any format as plain lines."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".docx":
+        return docx_to_lines(path)
+    if ext == ".pdf":
+        return pdf_to_lines(path)
+    with open(path, encoding="utf-8", errors="replace") as f:
+        raw = f.read()
+    return latex_to_lines(raw) if ext == ".tex" else raw.splitlines()
 
 
 def read_any(path):
     """Returns (parsed, is_template_tex)."""
-    ext = os.path.splitext(path)[1].lower()
-    if ext == ".tex":
-        raw = open(path, encoding="utf-8").read()
-        if re.search(r"\\company\{", raw):
-            return parse_resume(path), True
-        return parse_lines(latex_to_lines(raw)), False
-    if ext == ".docx":
-        return parse_lines(docx_to_lines(path)), False
-    if ext == ".pdf":
-        return parse_lines(pdf_to_lines(path)), False
-    return parse_lines(open(path, encoding="utf-8", errors="replace").read().splitlines()), False
+    if path.lower().endswith(".tex"):
+        with open(path, encoding="utf-8") as f:
+            if re.search(r"\\company\{", f.read()):
+                return parse_resume(path), True
+    return parse_lines(lines_of(path)), False
 
 
 def build_evidence_bank_draft(parsed, tex_path):
@@ -460,6 +582,8 @@ def build_evidence_bank_draft(parsed, tex_path):
         if role_str:
             lines.append(f"**Roles:** {role_str}")
         lines.append("")
+        if not comp["bullets"]:
+            lines += ["- *(TODO: nothing is listed under this job. Ask what they did there and add it as a Claim, or leave it as is)*", ""]
         for label, text in comp["bullets"]:
             lines.append(f"**{label}**")
             lines.append(f"- **Claim:** {text}")
@@ -468,6 +592,17 @@ def build_evidence_bank_draft(parsed, tex_path):
             lines.append("")
         lines.append("---")
         lines.append("")
+
+    if parsed.get("credentials"):
+        lines += ["## Credentials", "", "Copied word for word from the resume, without license numbers. Tailoring may only name what's here.", ""]
+        for head, text in parsed["credentials"]:
+            check = "" if re.search(r"education|academic", head, re.I) else " *(TODO: confirm it's current, and when it expires)*"
+            lines.append(f"- **{head.title() if head.isupper() else head}:** {text}{check}")
+        lines += ["", "---", ""]
+    if parsed.get("other"):
+        lines += ["## Also on your resume", "", "Sections with no job attached, copied word for word.", ""]
+        lines += [f"- **{head.title() if head.isupper() else head}:** {text}" for head, text in parsed["other"]]
+        lines += ["", "---", ""]
 
     lines.extend([
         "## Off-resume evidence (swap-in pool)",
@@ -684,7 +819,12 @@ def main():
     write(os.path.join(prof, "recent-applications.md"), RECENT_APPS, a.force, "wrote")
 
     print(f"\nRead {base_name} ({'template LaTeX' if is_template else 'any-format reader'}): "
-          f"{len(parsed['companies'])} employer(s), {n_bullets} bullet(s).")
+          f"{len(parsed['companies'])} employer(s), {n_bullets} bullet(s), {len(parsed['credentials'])} education or credential line(s).")
+    for c in parsed["companies"]:
+        for role, dates in c["roles"]:
+            print(f"  {c['name']} | {role} | {dates or 'no dates found'}")
+    for note in parsed["notes"]:
+        print(f"  CHECK: {note}")
     if multi_col:
         print("  This PDF has two columns side by side (a sidebar layout). Its text comes out with the\n"
               "  columns mixed together, so don't trust this draft: convert the resume to LaTeX first,\n"
