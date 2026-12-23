@@ -1331,6 +1331,129 @@ class TestClaims(Base):
         self.assertIsNone(self.cv.stronger_verb(base, merged, [base, moved]))
 
 
+class TestFacts(Base):
+    """Tailoring never changes who, where, what title, when or which credentials.
+    --source-only, so these need no LaTeX."""
+
+    def gate(self, *edits, base=NURSE_BASE, bank=None, name="variant.tex"):
+        os.makedirs(self.home, exist_ok=True)
+        if bank:
+            write(os.path.join(self.home, "evidence-bank.md"), bank)
+        src = read(base)
+        for old, new in edits:
+            self.assertIn(old, src)
+            src = src.replace(old, new)
+        tex = os.path.join(self.tmp, name)
+        write(tex, src)
+        return run("check_variant.py", tex, "--base", base, "--source-only", home=self.home)
+
+    def facts(self, r, level):
+        return "\n".join(l for l in lines(r.stdout, level) if "] facts:" in l)
+
+    def test_changed_facts_fail(self):
+        for edit, says in (
+            (("Mercy General Hospital", "Stanford Health Care"), "employer 'Stanford Health Care'"),
+            (("\\roleline{Charge Nurse,}", "\\roleline{Nurse Manager,}"), "job title 'Nurse Manager, Medical ICU'"),
+            (("\\roleline{Charge Nurse,}", "\\roleline{Charge Nurse, Trauma,}"), "job title"),
+            (("06/2016 - 05/2019", "01/2014 - 05/2019"), "dates '01/2014 - 05/2019'"),
+            (("06/2016 - 05/2019", "06/2016 - Present"), "dates '06/2016 - Present'"),
+            (("Jordan Ellis}", "Pat Kim}"), "name (the base says 'Jordan Ellis')"),
+            (("jordan.ellis@example.com", "pat@example.com"), "email pat@example.com"),
+            (("555-014-7720", "555-014-9999"), "phone number ending 9999"),
+            (("Bachelor of Science in Nursing", "Master of Science in Nursing"), "'Master of Science in Nursing'"),
+            (("University of Washington", "Stanford University"), "'Stanford University'"),
+        ):
+            with self.subTest(says):
+                r = self.gate(edit)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(says, self.facts(r, "FAIL"))
+
+    def test_invented_credentials_fail_wherever_they_are_named(self):
+        for edit, says in (
+            (("CCRN, BLS", "CCRN, CEN, BLS"), "['CEN']"),
+            (("CCRN-certified charge nurse", "CCRN- and CEN-certified charge nurse"), "['CEN']"),
+            (("CCRN-certified charge nurse", "Certified Wound Specialist"), "['Certified Wound Specialist']"),
+            (("rapid response team.", "rapid response team while licensed in Oregon."), "['licensed in Oregon']"),
+            (("Clinical Skills \\& Certifications}", "Clinical Skills \\& Certifications}\n\\skillrow{Licenses}{LPN, Texas}"),
+             "'Texas'"),
+        ):
+            with self.subTest(says):
+                r = self.gate(edit)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(says, self.facts(r, "FAIL"))
+        # once the user confirms it and the bank records it, it may go on the page
+        ok = self.gate(("CCRN, BLS", "CCRN, CEN, BLS"), bank="# Bank\n## Skills\n- **Certifications:** CEN (confirmed by user 2026-12-23)\n")
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+
+    def test_honest_tailoring_raises_no_fact_warning(self):
+        for edits in (
+            [("Registered Nurse, Critical Care", "ICU Charge Nurse")],                      # the target headline
+            [("06/2016 - 05/2019", "2016 - 2019")],                                          # less exact, still true
+            [("06/2016 - 05/2019", "Jun 2016 - May 2019")],
+            [("\\roleline{Staff Nurse,}{ Medical-Surgical}", "\\roleline{Staff Nurse}{}")],  # the unit left out
+            [("\\company{Mercy General Hospital}", "\\company{Mercy General Hospital (continued)}")],
+            [("Bachelor of Science in Nursing", "BSN")],
+            [("Sacramento, CA \\,$\\vert$\\, 555", "Seattle, WA \\,$\\vert$\\, 555")],          # moving for the job
+            [("the unit went 400+ days without a CLABSI", "kept the unit CLABSI-free for 400+ days")],
+        ):
+            with self.subTest(edits[0][1]):
+                r = self.gate(*edits)
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertFalse(self.facts(r, "WARN"), r.stdout)
+                self.assertNotIn("name(s) in the summary", r.stdout)
+        for name, path in GATED_RESUMES.items():
+            with self.subTest(name):
+                r = self.gate(base=path)
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertFalse(self.facts(r, "WARN"), r.stdout)
+                self.assertNotIn("name(s) in the summary", r.stdout)
+
+    def test_projects_under_the_last_employer_are_not_jobs(self):
+        r = self.gate(("\\sectionhead{Education}", "\\sectionhead{Projects}\n\\roleline{Ward Rota App}{}{2025}\n\\sectionhead{Education}"))
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_left_out_and_added_details_only_warn(self):
+        for edit, says in (
+            (("RN (California, Washington), CCRN", "CCRN"), "left out of this version: ['RN (California, Washington)']"),
+            (("{ Medical-Surgical}", "{ Medical-Surgical (promoted)}"), "added to a job header that the base doesn't have: ['promoted']"),
+            (("University of Washington", "University of Washington \\,$\\vert$\\, Honors thesis on sepsis"), "Honors thesis on sepsis"),
+        ):
+            with self.subTest(says):
+                r = self.gate(edit)
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertIn(says, self.facts(r, "WARN"))
+
+    def test_wider_reach_new_tools_and_open_ceilings_warn(self):
+        self.assertEqual(run("init_profile.py", "--resume", NURSE_BASE, home=self.home).returncode, 0)
+        same = self.gate()
+        self.assertNotIn("no limit recorded", same.stdout)  # nothing reworded, nothing to ask
+        r = self.gate(("compliance weekly with the infection prevention team", "compliance hospital-wide in Cerner"))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        for says in ("wider reach than the base bullet: ['hospital-wide']", "neither the base nor evidence-bank.md has: ['Cerner']",
+                     "1 reworded bullet(s) with no limit recorded"):
+            self.assertIn(says, r.stdout)
+        filled = re.sub(r"\*\*Ceiling:\*\* \*\(TODO.*?\)\*", "**Ceiling:** Audited the unit's lines.", self.bank())
+        self.assertNotIn("no limit recorded", self.gate(("compliance weekly", "compliance each week"), bank=filled).stdout)
+
+    def test_facts_are_checked_in_any_layout(self):
+        jake = os.path.join(FIXTURES, "jake_style.tex")
+        for edit, says in (
+            (("Northwind Retail", "Nike"), "employer 'Nike'"),
+            (("{Lifecycle Marketing Manager}", "{Marketing Director}"), "job title 'Marketing Director'"),
+            (("05/2022 - Present", "05/2019 - Present"), "dates '05/2019 - Present'"),
+            (("lee@example.com", "sam@example.com"), "email sam@example.com"),
+        ):
+            with self.subTest(says):
+                r = self.gate(edit, base=jake)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(says, self.facts(r, "FAIL"))
+        same = self.gate(("pdftitle={Lee Park Resume}", "pdftitle={Lee Park, Email Marketing}"), base=jake)
+        self.assertEqual(same.returncode, 0, same.stdout)
+        plain_article = os.path.join(self.tmp, "nojobs.tex")
+        write(plain_article, read(jake).replace("05/2022 - Present", ""))
+        self.assertIn("employers, job titles and dates against the base", self.gate(base=plain_article).stdout)
+
+
 class TestBank(Base):
     """bank.py: one entry at a time from the profile's evidence bank."""
 

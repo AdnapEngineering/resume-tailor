@@ -19,8 +19,9 @@ A **FAIL** has to be fixed before the resume ships. A **WARN** is something to l
 | **`no-wrap`** | Hard FAIL (template layout) | The centered 3-part tagline under `\sectionhead{<Role Title>}` renders on a single line in the extracted PDF text. |
 | **`metadata`** | Hard FAIL (template layout) | The `pdftitle` in `\hypersetup` matches the visible role heading, so an ATS doesn't read a stale title. |
 | **`ats`** | Hard FAIL / WARN | Date ranges use ASCII hyphens (`-`), not Unicode en/em-dashes (`–`/`—`) that break Workday imports (a month-name range like `May 2022 – Present` is a WARN); zero garbled `(cid:N)` or `U+FFFD` glyphs; `mailto:` email address is printed as visible text; every placed keyword in `keywords.txt` extracts via `pdftotext` as a whole term (a plural or an -ed/-ing form counts; "Java" inside "JavaScript" doesn't), in layout or reading order so a sidebar doesn't split a wrapped line (while reporting `# gap:`, `# ask:`, and `# drop:` lines). |
+| **`facts`** | Hard FAIL / WARN | Every employer, job title held and date range is one your base resume gives; your name, email and phone number are unchanged; every degree, school, license and certification is in the base or your evidence bank, wherever it's named ("CEN-certified" in a summary counts). WARN if a credential was left out, a job header gained a note in brackets, or an education detail is new. |
 | **`shape`** | Hard FAIL / WARN | On `\item` lines: no em-dash asides (`---` or `—`), at most 1 semicolon, at most 1 participial clause (`, <verb>ing`; a list like "sales, marketing, and engineering" isn't one), no first-person pronouns (`I`, `my`, `we`, `our`; the numeral in "Level I" is fine), zero hits from the banlist, opens with a past-tense verb, or a present-tense one under a role you still hold (WARN), and doesn't end on pure process/collaboration (WARN). |
-| **`scope`** | Hard FAIL / WARN | No `skills_only` terms in work bullets or the summary (a Projects section may name them); no `off_surface` terms anywhere on the page; no `do_not_write`, `custom_scope_fails`, or quoted `evidence-bank.md` `Do not write` matches; no `forbidden_sections`; `"Senior"` not used in the summary opener when the role title isn't Senior (WARN for Principal, Staff, Lead, Director, VP, Head or Chief); your total years not pinned to one skill unless the base or bank records that many (WARN); parenthetical attributions like `(director-led …)` preserved from the base resume. No keyword marked `# gap:` is claimed on the page (WARN if the gap line has a note or a list, or the base already mentions it). No bullet uses a stronger verb than the base bullet it came from, such as "ran" becoming "led", and no credit like "led by the sales manager" has gone from it (WARN). |
+| **`scope`** | Hard FAIL / WARN | No `skills_only` terms in work bullets or the summary (a Projects section may name them); no `off_surface` terms anywhere on the page; no `do_not_write`, `custom_scope_fails`, or quoted `evidence-bank.md` `Do not write` matches; no `forbidden_sections`; `"Senior"` not used in the summary opener when the role title isn't Senior (WARN for Principal, Staff, Lead, Director, VP, Head or Chief); your total years not pinned to one skill unless the base or bank records that many (WARN); parenthetical attributions like `(director-led …)` preserved from the base resume. No keyword marked `# gap:` is claimed on the page (WARN if the gap line has a note or a list, or the base already mentions it). No bullet uses a stronger verb than the base bullet it came from, such as "ran" becoming "led", and no credit like "led by the sales manager" has gone from it (WARN). No bullet reaches wider than its base bullet, such as gaining "hospital-wide" (WARN). No reworded bullet has a Ceiling still marked TODO in the bank (WARN). |
 | **`density`** | WARN | Bullets over 60 words, sentences over 45 and summaries over 75 (change them in the config); a summary that repeats two or more figures, or a whole clause, from the first two bullets. |
 | **`skills`** | Hard FAIL | Every skill in `core_skills` is still in the skills section (only when you set the list). |
 | **`tagline`** | WARN | The tagline has three parts, and its middle parts are ones you've approved in `tagline_parts` (when you set the list). |
@@ -39,11 +40,17 @@ The lists named in the table (`skills_only`, `do_not_write` and the rest) are yo
 - `# ask:` you might have it, but nothing on record proves it. The check warns until you've answered.
 - `# drop:` you chose to leave it out
 
+## Facts
+
+The script compares each tailored version with your base resume. You can change the headline at the top to match the job, shorten dates to years, cut an old job or write BSN for Bachelor of Science in Nursing. You can't change who you worked for, the title you held, when, or what you're licensed to do. No setting turns this off. If your base resume has a mistake, fix it there first.
+
+The script can't tell whether your base resume is true. It only makes sure tailoring doesn't change it.
+
 ## Stronger verbs
 
 The script compares each bullet with the one it came from in your base resume, using this order from weakest to strongest: contributed or helped, supported, built, owned, led, designed or created, managed. A verb that isn't in the list, such as "ran" or "cut", counts the same as "built". Going up is a warning, not a failure, because the stronger verb may be true. Check it against that claim's ceiling in your evidence bank.
 
-It can't judge a bullet that's new, or a claim made bigger without changing the verb. Read those yourself when you approve the changes.
+It also warns about words that widen a claim, such as "company-wide" or "single-handedly", and about tool names that neither your base nor your evidence bank has. It can't judge a bullet that's new, or a claim made bigger in some other way. Read those yourself when you approve the changes.
 
 ## Without LaTeX
 

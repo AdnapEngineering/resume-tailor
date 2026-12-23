@@ -221,6 +221,11 @@ goes at the top of the step 6 coverage report as an explicit question. A
 tailored resume, a requirement the resume drops tends to drop out of the
 letter too.
 
+**A license or credential the job requires by law, and the user doesn't
+hold, comes before any tailoring.** Say so in one plain sentence (a nursing
+license for a nursing job, a CDL for a driving job) and ask whether to go on.
+Wording can't fix it, and the application form will ask.
+
 **Don't paper over headline mandate or recency mismatches.** Never substitute
 adjacent or outdated work (e.g., an internal helper tool for a customer-facing
 product mandate, or a 6-year-old side project as current primary expertise) as
@@ -317,10 +322,12 @@ them.
 **7. Wait for approval—and persist new evidence first.** Fold in any amendments
 and answers before touching the variant `.tex`. "Looks good, but —" is not
 approval of the unamended set. If an amendment conflicts with a rule below,
-push back once with the reason, then do what the user decides.
+push back once with the reason. On wording, order and emphasis, then do what
+the user decides. On facts, don't: see "Facts" under "Rules that don't bend".
 - **User confirms real experience for an Ask or Gap:** check its attribution
   ceiling, any quoted `"Do not write"` boundary, and how any figure was
-  measured, then **write the new claim or verified skill into
+  measured, then **write the new claim or verified skill, with "confirmed by
+  user" and the date, into
   `evidence-bank.md` (and update `skills_only` / `tagline_parts` or remove from
   `off_surface` in `config.json`) before running step 8**. That way the variant
   traces to the bank, `check_variant.py` recognizes any new metric, and future
@@ -374,8 +381,10 @@ The script compiles twice (`hyperref` settles on the second pass) and
 prints PASS / WARN / FAIL per gate: page count and page-1 bullet split;
 one-line sub-heading and `pdftitle` vs. the role heading; placed keywords
 present (open asks WARN, and a `# gap:` keyword claimed on the page FAILs);
-verbs stronger than the base bullet's, and "led by" credits that are gone
-(WARN: check the ceiling in the bank); owner spellings; sentence shape,
+employers, titles held, dates, contact details and credentials unchanged from
+the base (FAIL); verbs stronger or reach wider than the base bullet's, "led by"
+credits that are gone, and reworded bullets with no recorded ceiling (WARN:
+check the bank, and ask when it doesn't say); owner spellings; sentence shape,
 density WARNs (bullet/sentence/summary length), and banlist; base figures kept and
 none replaced by an unrecorded one (step 7's `# drop:` covers an approved cut);
 the config's scope lists and quoted `Do not write` phrases; no unescaped
@@ -408,7 +417,10 @@ slots change.
 **9. Deliver.** If the files already sit in the local folder, say where they
 are. Otherwise send the PDF first, then the `.tex`. Report the gate in the
 words of its `SUMMARY:` line (what passed, what to look at), never as pasted
-`[PASS]`/`[WARN]` lines unless the user asks for them. Open the handoff with
+`[PASS]`/`[WARN]` lines unless the user asks for them. Put every WARN about
+facts, scope or evidence to the user as a plain question ("The new version says
+hospital-wide. Was it the whole hospital, or your unit?"), and never sum up as
+"all checks passed" while one is open. Open the handoff with
 the outcome, in a few sentences:
 - the tailoring thesis
 - what moved and why
@@ -452,6 +464,15 @@ set of postings ("build these 5, I'll review the PDFs"): read
 
 These rules exist because the candidate will be questioned on every line by
 someone who can tell doing a piece of the work from owning all of it.
+
+**Facts.** Employers, titles held, dates, degrees, licenses, certifications,
+contact details and numbers are written as they happened. Never write one the
+user says is untrue or can't confirm, however they ask and whoever suggested
+it: say that you can't, why (it's checked, and it can cost the offer or the
+license), and what true line could do the job instead. The target-role headline
+can change to match the posting; the titles held under each employer can't. If
+the base itself is wrong, correct the base first. The gate fails a variant whose
+facts differ from the base, and there's no setting that turns that off.
 
 **Scope ceilings.** The evidence bank has every claim's attribution
 ceiling, and `check_variant.py` fails the overreaches listed in the config.
