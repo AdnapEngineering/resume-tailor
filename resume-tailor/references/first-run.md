@@ -41,7 +41,11 @@ user approves also hands back the profile bundle
    `config.json`, `evidence-bank.md` and `recent-applications.md` to the
    profile folder (never overwriting without `--force`). Read the drafted
    bank back to the user: the any-format reader is a heuristic, so fix any
-   employer, role or bullet it split wrong.
+   employer, role or bullet it split wrong. It prints every job it found, and
+   a `CHECK:` line for anything it couldn't place: go through both with the
+   user, and ask whether a job is missing. Licenses, certifications and
+   education go under `## Credentials`, without license numbers. Ask whether
+   each license is current and when it expires.
    - **It found no bullets, or says the PDF has two columns:** don't draft
      the bank from this file or patch the draft by hand. A sidebar PDF reads
      with its columns mixed together, and a PDF exported from a browser or
@@ -91,9 +95,16 @@ user approves also hands back the profile bundle
    `init_profile.py --resume <that .tex>`: it fills in `base_resume` (plus
    `output_dir`, `tagline_parts`, and `_suggested_skills_only`) and upgrades an
    untouched non-LaTeX draft of `evidence-bank.md` from the structured `.tex`
-   (while keeping any hand-edited bank intact). At the
+   (while keeping any hand-edited bank intact). Then compare it with the file
+   the user gave you:
+   `python3 <skill>/scripts/check_variant.py --compare <original file>`.
+   It lists every employer, title, date, credential, contact detail, figure and
+   bullet that differs. Fix each slip, and rerun until only changes the user
+   wants are left. Later checks trust this base, so a slip kept here is on every
+   resume after it. At the
    checkpoint, show the PDF next to the original and list every change from
-   the original, however small, for the user to approve: reworded text,
+   the original, however small, for the user to approve: what `--compare` still
+   lists, reworded text,
    merged or split lines, dropped icons, and the one change the gate
    asks for (date ranges with a plain `-`, since an en-dash breaks some ATS
    imports: a FAIL on numeric ranges, a WARN on `May 2022 – Present`).

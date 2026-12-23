@@ -385,6 +385,144 @@ class TestInitProfile(Base):
             os.chmod(ro_home, 0o755)
 
 
+class TestAnyCareer(Base):
+    """Setup loses nothing: every job and credential reaches the bank, or is reported."""
+
+    def setup_from(self, path):
+        r = run("init_profile.py", "--resume", path, "--force", home=self.home)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout, self.bank()
+
+    def test_jobs_and_credentials_reach_the_bank(self):
+        cases = {
+            "electrician.txt": (
+                ["Bright Electric | Journeyman Electrician | 2018 - Present", "SIERRA ELECTRIC | Apprentice Electrician | 2014 - 2018",
+                 "US Army | Sergeant | 2010 - 2014"],
+                ["**Claim:** Trained two apprentices.", "**Claim:** Hung and trimmed panels", "**Claim:** Pulled wire",
+                 "**Licenses:** Nevada Journeyman Electrician License, exp 2027 *(TODO", "**Licenses:** OSHA 30",
+                 "**Forklift Tickets:** Class IV"]),
+            "teacher.md": (
+                ["Lincoln High School | Math Teacher | Aug 2018 - Present", "Oak Middle School | Substitute Teacher | 2017 - 2018",
+                 "Pine High School | Student Teacher | Jan 2017 - May 2017"],
+                ["**Licensure:** Oregon Teaching License, Mathematics 6-12", "**Education:** M.Ed., Portland State University, 2017",
+                 "**Awards:** Teacher of the Year, 2022"]),
+            "new_grad.txt": (
+                ["Cascade Credit Union | Finance Intern | Jun 2025 - Aug 2025", "Target | Cashier | 2023 - 2025",
+                 "Campus Library | Desk Assistant | 2022 - 2023", "Food Bank of Lane County | Driver | 2024 - Present"],
+                ["B.A. in Economics, University of Oregon, 2026", "nothing is listed under this job", "**Certifications:** Food Handler Card"]),
+        }
+        for name, (jobs, bank_has) in cases.items():
+            with self.subTest(name):
+                out, bank = self.setup_from(os.path.join(FIXTURES, name))
+                for job in jobs:
+                    self.assertIn(job, out)
+                for text in bank_has:
+                    self.assertIn(text, bank)
+
+    def test_private_details_stay_out_and_are_reported(self):
+        out, bank = self.setup_from(os.path.join(FIXTURES, "electrician.txt"))
+        self.assertNotIn("88213", bank)
+        self.assertNotIn("Bob Ray", bank)
+        self.assertIn("CHECK: left a license or certificate number out", out)
+        self.assertIn("CHECK: section 'FORKLIFT TICKETS' isn't one it knows", out)
+        ip = load_script_module("init_profile_numbers", "init_profile.py")
+        for line, kept in (("RN (Texas) #TX-882134", "RN (Texas)"), ("EPA 608 Universal", "EPA 608 Universal"),
+                           ("OSHA 30, 2024", "OSHA 30, 2024"), ("PE License Number: 45821, Ohio", "PE License, Ohio")):
+            self.assertEqual(ip.without_license_number(line), kept)
+
+    def test_word_headings_for_employers_are_not_sections(self):
+        para = lambda text, style="": f'<w:p>{f"<w:pPr><w:pStyle w:val={chr(34)}{style}{chr(34)}/></w:pPr>" if style else ""}<w:r><w:t>{text}</w:t></w:r></w:p>'
+        doc = para("Experience", "Heading1") + para("Harbor Cafe", "Heading2") + para("Line Cook, 2019 - 2023") \
+            + para("Cooked 200 covers a night on the grill station.") + para("Education", "Heading1") + para("GED, 2018")
+        path = os.path.join(self.tmp, "cook.docx")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("word/document.xml", f"<w:document><w:body>{doc}</w:body></w:document>")
+        out, bank = self.setup_from(path)
+        self.assertIn("Harbor Cafe | Line Cook | 2019 - 2023", out)
+        self.assertIn("**Claim:** Cooked 200 covers a night", bank)
+        self.assertIn("**Education:** GED, 2018", bank)
+
+    def test_wrapped_text_is_not_taken_for_a_heading_or_a_job(self):
+        ip = load_script_module("init_profile_wrap", "init_profile.py")
+        for line in ("customer experience", "Customer Experience", "Director of Guest Experience", "experience."):
+            self.assertIsNone(ip.heading_of(line), line)
+        for line in ("Sales Experience", "Clinical Rotations", "Licenses & Certifications", "Areas of Expertise", "Career Highlights"):
+            self.assertEqual(ip.heading_of(line), line)
+        for line in ("Lead Generation Specialist", "Bright Electric, Reno, NV", "Staff Nurse, Med-Surg"):
+            self.assertFalse(ip.says_what_they_did(line), line)
+
+    def test_licenses_are_never_suggested_as_light_exposure_skills(self):
+        self.setup_from(NURSE_BASE)
+        self.assertFalse({"RN", "BLS", "CCRN"} & set(self.config()["_suggested_skills_only"]))
+        self.assertIn("**Certifications:** RN (California, Washington), CCRN, BLS, ACLS, NIHSS", self.bank())
+
+    def test_hands_on_verbs_open_a_bullet(self):
+        cv = load_script_module("check_variant_verbs", "check_variant.py")
+        for verb in "chart wire weld cook dispatch precept greet stock discharge enroll transcribe".split():
+            self.assertTrue(cv.opens_with_verb(verb, True), verb)
+            self.assertFalse(cv.opens_with_verb(verb, False), verb)
+        self.assertTrue(cv.opens_with_verb("hung", False))
+
+
+class TestCompare(Base):
+    """--compare: what changed when a resume was converted to LaTeX."""
+    ORIGINAL = """# Jordan Ellis
+Sacramento, CA | (555) 014-7720 | jordan.ellis@example.com
+## Summary
+Critical care nurse.
+## Experience
+### Mercy General Hospital
+Charge Nurse, Medical ICU | Jan 2022 - Present
+- Ran staffing and bed flow for 32 beds on 3 shifts a week, coordinating admissions with the ED and rapid response team.
+### St. Vincent Medical Center
+Staff Nurse, Medical-Surgical | Jun 2016 - Apr 2019
+- Precepted 11 new-graduate nurses.
+## Education
+Bachelor of Science in Nursing, University of Washington
+## Licenses
+RN (California, Washington) #123456
+TNCC
+"""
+
+    def compare(self, original, tex=NURSE_BASE):
+        return run("check_variant.py", tex, "--compare", original, home=self.home)
+
+    def test_slips_in_the_conversion_are_listed(self):
+        path = os.path.join(self.tmp, "original.md")
+        write(path, self.ORIGINAL)
+        r = self.compare(path)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        missing, rest = r.stdout.split("In the LaTeX version, not in the original")
+        for says in ("education or credential: TNCC", "date: Jun 2016 - Apr 2019", "figure: 11"):
+            self.assertIn(says, missing)
+        for same in ("Mercy General", "Charge Nurse", "Jan 2022", "Bachelor", "RN (California", "014-7720", "123456"):
+            self.assertNotIn(same, missing)
+        for says in ("job title: Registered Nurse", "education or credential: CCRN, BLS, ACLS, NIHSS", "date: 06/2016 - 05/2019", "figure: 60+"):
+            self.assertIn(says, rest)
+        self.assertIn("- Precepted 11 new-graduate nurses.", rest)
+
+    @needs_tex
+    def test_a_faithful_copy_has_no_differences(self):
+        for tex in (NURSE_BASE, os.path.join(TEMPLATES, "Classic_Resume.tex"), os.path.join(TEMPLATES, "Sidebar_Resume.tex")):
+            with self.subTest(os.path.basename(tex)):
+                copy = self.copy(tex)
+                subprocess.run(["pdflatex", "-interaction=batchmode", os.path.basename(copy)], cwd=self.tmp, capture_output=True)
+                r = self.compare(copy[:-4] + ".pdf", tex)
+                self.assertIn("SUMMARY: no differences found", r.stdout)
+        # the same resume with en-dash dates, an approximate figure and a running header
+        tex = os.path.join(self.tmp, "dashes.tex")
+        src = read(NURSE_BASE).replace("06/2019 - 01/2022", "Jun 2019 -- Jan 2022").replace("entries 30\\%", "entries \\til 30\\%")
+        write(tex, src.replace("\\begin{document}", "\\AtEndDocument{\\newpage Jordan Ellis\\hfill Page 2\\par}\n\\begin{document}"))
+        subprocess.run(["pdflatex", "-interaction=batchmode", "dashes.tex"], cwd=self.tmp, capture_output=True)
+        self.assertIn("SUMMARY: no differences found", self.compare(tex[:-4] + ".pdf", tex).stdout)
+
+    def test_an_unreadable_original_says_so(self):
+        empty = os.path.join(self.tmp, "scan.txt")
+        write(empty, "page 1")
+        self.assertIn("almost no text", self.compare(empty).stderr)
+        self.assertEqual(self.compare(os.path.join(self.tmp, "none.docx")).returncode, 2)
+
+
 class TestCheckSetup(Base):
     def test_fresh_install_fails_with_instructions(self):
         r = run("check_variant.py", "--check-setup", home=self.home)

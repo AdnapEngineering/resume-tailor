@@ -51,6 +51,7 @@ resume-tailor/
     └── scripts/
         ├── init_profile.py            # Drafts your profile from any resume (.tex, .docx, .pdf, .md, .txt)
         ├── check_variant.py           # Mechanical compiler + ATS/scope/metric/shape verification gate
+        ├── words.py                   # Verbs that open a bullet, in any field (shared by the two above)
         ├── bank.py                    # Reads a long evidence bank entry by entry, and searches it
         ├── check_application.py       # Reads the application form: cover letter field, written questions
         └── profile_bundle.py          # Packs / unpacks your profile as one zip (chat apps, new computers)
