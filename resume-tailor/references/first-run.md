@@ -27,8 +27,8 @@ user approves also hands back the profile bundle
      asks before each install: `sh setup.sh` (macOS, Linux, WSL) or
      `powershell -ExecutionPolicy Bypass -File setup.ps1` (Windows), run from
      the repo folder. Without the repo checkout, give the install line for
-     the user's OS from the README. Don't install system packages without
-     asking.
+     the user's OS from `docs/install.md` in the GitHub repo. Don't install
+     system packages without asking.
    - **In a chat app's sandbox** where nothing can be installed: say so in
      one plain sentence, and carry on. Gating runs with `--source-only`
      and the user compiles the PDF in Overleaf (`references/chat-app.md`).

@@ -334,7 +334,7 @@ def check_setup(cfg):
             "PASS" if found else "FAIL",
             "setup",
             f"{tool}: {found}" if found else f"{tool} not found on PATH (run setup.sh / setup.ps1 from the repo, "
-                                             "or see README Prerequisites; with no way to install here, gate with "
+                                             "or see docs/install.md there; with no way to install here, gate with "
                                              "--source-only and compile in Overleaf)",
         )
 

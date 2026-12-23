@@ -1,7 +1,7 @@
 name: release
 
 # Pushing a tag such as v1.2.0 publishes a GitHub release with resume-tailor.zip: the skill
-# folder, ready to upload as a skill in a chat app (the Claude app: Settings, under Skills).
+# folder, ready to upload as a skill in a chat app (steps in docs/claude-app.md).
 
 on:
   push:
