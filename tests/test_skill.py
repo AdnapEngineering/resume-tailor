@@ -129,6 +129,7 @@ class TestSkillFile(unittest.TestCase):
             os.path.join(ROOT, "README.md"),
             os.path.join(ROOT, "HOW_TO_CUSTOMIZE.md"),
             os.path.join(ROOT, "examples", "README.md"),
+            *(os.path.join(ROOT, "docs", f) for f in sorted(os.listdir(os.path.join(ROOT, "docs"))) if f.endswith(".md")),
             os.path.join(ROOT, "resume-tailor", "SKILL.md"),
             os.path.join(ROOT, "resume-tailor", "references", "first-run.md"),
         )

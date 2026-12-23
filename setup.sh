@@ -83,7 +83,7 @@ else
     done
     export PATH
   else
-    say "Skipped. See the README's Prerequisites for other ways to install LaTeX."
+    say "Skipped. See docs/install.md for other ways to install LaTeX."
   fi
 fi
 

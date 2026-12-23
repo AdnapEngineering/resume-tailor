@@ -32,7 +32,7 @@ function Refresh-Path {
 Write-Host "== resume-tailor setup =="
 if (-not (Have "winget")) {
     Write-Host "winget (the Windows package manager) isn't available. Install 'App Installer' from the"
-    Write-Host "Microsoft Store, or follow the README's Prerequisites to install the tools by hand."
+    Write-Host "Microsoft Store, or follow docs/install.md to install the tools by hand."
     exit 1
 }
 Refresh-Path
