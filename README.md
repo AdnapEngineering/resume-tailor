@@ -24,7 +24,7 @@ AI resume tailoring tends to go wrong in the same four ways:
 - **Keeps an evidence bank.** One private file records each claim you can make, how far it goes and how each number was measured. Nothing goes on the resume unless it's in there.
 - **Asks instead of guessing.** Each requirement in the posting is either placed, raised as a question for you or listed as a gap. Gaps never turn into bullets.
 - **Waits for your OK.** You see every change as before and after, and nothing is written until you approve it.
-- **Checks the result.** A script builds the PDF and fails it if a number went missing, a skill you've ruled out slipped in, the page count ran over or an applicant tracking system couldn't read the text. It warns you when a verb got stronger than in your original, such as "ran" becoming "led".
+- **Checks the result.** A script builds the PDF and fails it if an employer, job title, date or license changed, a number went missing, a skill you've ruled out slipped in, the page count ran over or an applicant tracking system couldn't read the text. It warns you when a verb got stronger than in your original, such as "ran" becoming "led".
 - **Reads the application form.** It tells you up front whether the form wants a cover letter or written answers. It never submits anything.
 
 The agent does the writing, but the checks are plain Python with no AI, so they give the same answer every time. [What the checks verify](docs/checks.md) lists them all.

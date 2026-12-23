@@ -11,7 +11,9 @@ python3 <skill>/scripts/check_variant.py <folder>/<variant_filename> --no-compil
 that the PDF is older than the `.tex`, the results describe the old version.
 Rerun without `--no-compile` (which rewrites that folder's PDF) only if
 the user agrees. A variant built before a base change fails checks the base
-has since fixed; report those as dated rather than as new drift. So is a
+has since fixed; report those as dated rather than as new drift. A `facts` FAIL
+(an employer, title or date that differs from today's base) may be dated too, but
+always name it: one of the two resumes is wrong. Also dated is a
 missing `% Thread:` comment on a variant built before the gate asked for one. Re-run the
 step 5 triage on the folder's `# gap:` lines: an older variant may file an
 ask or an "or" alternative as a gap. Report the coverage table, any scope

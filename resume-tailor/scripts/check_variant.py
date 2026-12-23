@@ -9,7 +9,7 @@ repo stays safe to share and to `git pull`.
 Usage:
   check_variant.py [VARIANT.tex] [--base BASE.tex] [--keywords KW.txt]
                    [--config CONFIG.json] [--no-compile | --source-only]
-                   [--max-pages N] [--check-setup]
+                   [--max-pages N] [--check-setup] [--compare ORIGINAL]
 
   --base         canonical base .tex (defaults to base_resume in config.json)
   --keywords     one JD keyword per line; each must appear in the extracted PDF text as a
@@ -27,6 +27,9 @@ Usage:
                  list the PDF checks as NOT CHECKED. Compile elsewhere, put the PDF next
                  to the .tex, and rerun with --no-compile for the full gate
   --max-pages    maximum allowed PDF page count (overrides config.json max_pages)
+  --compare      after converting a resume to LaTeX: list what differs between ORIGINAL (the
+                 Word, PDF, text or .tex file it came from) and VARIANT.tex (default:
+                 base_resume). For the user to go through; it never fails
   --check-setup  verify system tools (the LaTeX engine, pdfinfo, pdftotext), config.json,
                  base_resume, and how much of evidence-bank.md is still TODO
 
@@ -42,6 +45,10 @@ import re
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import init_profile  # noqa: E402  (reads employers, titles and dates in any layout)
+from words import IRREGULAR, PRESENT, opens_with_verb  # noqa: E402
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 REPO_ROOT = os.path.dirname(SKILL_DIR)
@@ -109,6 +116,15 @@ MISSPELLED = [
     (r"\bMixPanel\b", "Mixpanel"),
     (r"\bDataDog\b", "Datadog"),
     (r"\bPostgresql\b", "PostgreSQL"),
+    (r"\bQuickbooks\b|\bQuick Books\b", "QuickBooks"),
+    (r"\bHubspot\b", "HubSpot"),
+    (r"\bLinkedin\b|\bLinked In\b", "LinkedIn"),
+    (r"\bPowerpoint\b|\bPower Point\b", "PowerPoint"),
+    (r"\bSales[Ff]orce\.com\b|\bSalesForce\b", "Salesforce"),
+    (r"\bYoutube\b", "YouTube"),
+    (r"\bWordpress\b", "WordPress"),
+    (r"\bAutocad\b|\bAuto CAD\b", "AutoCAD"),
+    (r"\bServsafe\b|\bServeSafe\b", "ServSafe"),
 ]
 
 BANLIST = [
@@ -140,40 +156,6 @@ HEADINGS = re.compile(
     r"awards|volunteer(?: experience)?|clinical experience|leadership)\s*$",
     re.I,
 )
-IRREGULAR = {
-    "built", "led", "ran", "wrote", "cut", "rebuilt", "made", "drove", "took", "set",
-    "grew", "caught", "brought", "taught", "won", "held", "kept", "shipped", "split",
-    "spun", "began", "chose", "found", "gave", "met", "put", "sent", "shot", "sold",
-    "oversaw", "rewrote",
-    "beat", "became", "bid", "bore", "bought", "broadcast", "broke", "cast", "cowrote", "dealt",
-    "drew", "fed", "felt", "flew", "forecast", "foresaw", "fought", "got", "hit", "knew", "laid",
-    "left", "lent", "let", "lit", "lost", "meant", "outbid", "outgrew", "outsold", "overcame",
-    "overtook", "paid", "quit", "read", "rebid", "redid", "redrew", "remade", "reset", "resold",
-    "rode", "rose", "said", "sang", "sat", "saw", "shrank", "sought", "spent", "spoke", "spread",
-    "stood", "strove", "struck", "swam", "swept", "swung", "thought", "threw", "told", "undertook",
-    "underwent", "underwrote", "upheld", "withdrew", "withheld", "wove",
-}
-# Verbs that open a bullet in the present tense, accepted only under a role that is still running.
-PRESENT = set("""
-    accelerate achieve act adapt administer advise advocate align analyze answer apply architect arrange
-    assemble assess assign assist audit author automate balance bill brief bring budget build buy calculate
-    calibrate care carry chair champion check clean close coach collaborate collect communicate compile
-    complete compose conduct configure consult contribute control convert coordinate counsel create
-    cultivate curate cut debug define deliver deploy design develop diagnose direct dispense document
-    draft draw drive earn edit educate enable enforce engineer ensure establish estimate evaluate examine
-    execute expand facilitate file forecast forge formulate foster fulfill generate grade grow guide handle
-    head help hire host identify implement improve increase influence inform inspect install instruct
-    integrate interpret interview investigate keep launch lead liaise lift lower maintain make manage map
-    measure mediate mentor migrate model moderate modernize monitor negotiate obtain onboard operate
-    optimize order orchestrate organize originate outline overhaul oversee own partner perform pilot pitch
-    plan position prepare present prevent price process procure produce program promote propose prospect
-    protect provide publish purchase qualify raise rebuild reconcile record recruit redesign reduce refine
-    renew repair replace report represent research resolve respond restore review revise run safeguard scale
-    schedule screen secure select sell serve service set shape ship source speak specify staff standardize
-    steer streamline strengthen structure supervise supply support survey sustain synthesize tailor teach
-    test track train transform translate transport treat triage troubleshoot tune tutor underwrite unify
-    update upgrade validate verify visit win work write
-""".split())
 METRIC = re.compile(
     r"(?:p\d{2}\s*[A-Za-z]*\s*[−-]\s*\d+(?:\.\d+)?\s*s)"          # p99 −0.5s
     r"|(?:~?\d+(?:\.\d+)?\s*\\?%\s*(?:→|\\to|\$\\rightarrow\$|->)\s*~?\d+(?:\.\d+)?\s*\\?%)"  # 40%→80%
@@ -621,7 +603,8 @@ def counts(tex):
     for m in COUNT.finditer(t):
         if re.fullmatch(r"(?:19|20)\d\d", m.group(0)):
             continue
-        before = re.search(r"(?:(^|[.;:]\s+)|\s)[(\[\"“]*([^\s(\[\"“]+)\s+$", " " + t[:m.start()])
+        before = re.search(r"(?:(^|[.;:]\s+)|\s)[(\[\"“]*([^\s(\[\"“]+)\s+$",
+                           " " + t[:m.start()] if m.start() < 300 else t[m.start() - 300:m.start()])  # near enough, and fast on a long bank
         if before:
             word = before.group(2)
             opens = before.group(1) is not None or not t[:m.start()].strip()[:-len(word)].strip()
@@ -843,6 +826,197 @@ def stronger_verb(base, variant, base_bullets=()):
     return (b_open, max(up)[1]) if up else None
 
 
+# ---- facts a tailored resume may never change: who, where, what title, when, and which credentials ----
+def norm_fact(s, spelled_out=True):
+    """Lowercase words and numbers only, so markup and punctuation don't count as a change. With
+    spelled_out, RN and Registered Nurse read the same."""
+    s = re.sub(r"\\(?:hfill|quad|qquad|par|newline)\b|\\\\|\$\\[A-Za-z]+\$|\\,", " ", plain(s)).replace("\\&", " and ").replace("&", " and ")
+    s = re.sub(r"(?<=\b[A-Za-z])\.(?=[A-Za-z]\b|\s|,|$)", "", re.sub(r"\\[A-Za-z]+\*?", " ", s))  # B.S. -> BS
+    s = re.sub(r"[^a-z0-9+#]+", " ", s.lower()).strip()
+    return " ".join(SAME_CREDENTIAL.get(w, w) if spelled_out else w for w in s.split())
+
+
+# One credential, two spellings: both read as the long form.
+SAME_CREDENTIAL = {
+    "rn": "registered nurse", "lpn": "licensed practical nurse", "cna": "certified nursing assistant",
+    "bsn": "bachelor of science in nursing", "msn": "master of science in nursing",
+    "bs": "bachelor of science", "ms": "master of science", "bsc": "bachelor of science", "ba": "bachelor of arts",
+    "mba": "master of business administration", "msc": "master of science", "phd": "doctor of philosophy",
+    "cpa": "certified public accountant", "pmp": "project management professional", "bachelors": "bachelor",
+    "bachelor's": "bachelor", "masters": "master",
+}
+
+
+def has_fact(text, fact):
+    """True when a normalized fact is in a normalized text as whole words."""
+    return bool(fact) and f" {fact} " in f" {text} "
+
+
+_MON = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
+
+
+def date_points(s):
+    """The ends of a date range as (year, month or None), or "now": "Mar 2021 – Present" and
+    "03/2021 - Present" are the same dates."""
+    out = []
+    for m in re.finditer(r"(?:\b([a-z]{3})[a-z]*\.?\s+|\b(\d{1,2})/)?\b((?:19|20)\d\d)\b|\b(present|current|now|ongoing|today)\b",
+                         s, re.I):
+        if m.group(4):
+            out.append("now")
+        else:
+            mon = _MON.get((m.group(1) or "").lower()) or (int(m.group(2)) if m.group(2) else None)
+            out.append((int(m.group(3)), mon))
+    return tuple(out)
+
+
+def same_dates(new, old):
+    """A variant may leave a month out, never change or add one."""
+    return len(new) == len(old) and all(
+        n == o or ("now" not in (n, o) and n[0] == o[0] and n[1] is None) for n, o in zip(new, old))
+
+
+def jobs_of(path, body):
+    """[(employer, title, title without its team or unit, dates)] as printed, in any layout."""
+    if "\\company{" in body:
+        out = []
+        parts = re.split(r"\\company\{([^}]*)\}\{[^}]*\}", body)
+        for name, content in zip(parts[1::2], parts[2::2]):
+            content = re.split(r"\\(?:\w*section\*?|sectionhead)\{", content)[0]  # a Projects section isn't this employer's
+            roles = re.findall(r"\\roleline\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}", content) or [("", "", "")]
+            out += [(name, a + b, a, d) for a, b, d in roles]
+        return out
+    # the any-format reader is a heuristic: only a header it found dates in is surely a job
+    parsed, _ = init_profile.read_any(path)
+    return [(c["name"], t, t, d) for c in parsed["companies"] for t, d in c["roles"] if d]
+
+
+def no_note(s):
+    """A job header without its bracketed notes: "BILL (continued)" is BILL."""
+    return re.sub(r"\s*\([^()]*\)", "", s)
+
+
+def changed_jobs(jobs, base_jobs, base_text):
+    """(what the variant's job headers say that the base's don't, bracketed notes the base doesn't have)."""
+    out, notes = [], []
+    key = lambda t: norm_fact(no_note(t))
+    for name, title, short, dates in jobs:
+        notes += [n for n in re.findall(r"\(([^()]*)\)", one_line(name + " " + title)) if not has_fact(base_text, norm_fact(n))]
+        same = [j for j in base_jobs if key(j[0]) == key(name)]
+        if not same:
+            out.append(f"employer '{one_line(name)}'")
+            continue
+        # the title itself has to be one the base gives; the team or unit after it may be cut, or anything the base says
+        extra = [norm_fact(p) for p in no_note(title[len(short):]).split(",")]
+        held = [j for j in same if key(title) in (key(j[1]), key(j[2]))
+                or (key(short) == key(j[2]) and all(has_fact(base_text, p) for p in extra if p))]
+        if not held:
+            out.append(f"job title '{one_line(title)}' at {one_line(name)}")
+        elif not any(same_dates(date_points(dates), date_points(j[3])) for j in held):
+            out.append(f"dates '{one_line(dates)}' for {one_line(title).strip(' ,')} at {one_line(name)} "
+                       f"(your base says '{one_line(held[0][3])}')")
+    return out, list(dict.fromkeys(n for n in notes if n.strip().lower() not in ("continued", "cont.", "remote", "hybrid")))
+
+
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PHONE = re.compile(r"(?<![\w/.-])(?:\+\d[\d\s().-]{7,}\d|\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4})(?![\w/])")
+
+
+def contact_of(src, body):
+    """(name, emails, phone numbers) a resume prints. The name is the one that opens pdftitle."""
+    t = re.sub(r"\\href\{(?!mailto:|tel:)[^}]*\}", " ", body).replace("\\_", "_").replace("~", " ")
+    pt = re.search(r"pdftitle=\{([^}]*)\}", strip_comments(src))
+    name = re.split(r"\s*(?:---|—|\|)\s*", pt.group(1))[0] if pt else ""
+    name = re.sub(r"\b(?:resume|r[ée]sum[ée]|cv|curriculum vitae)\b", "", name, flags=re.I).strip(" ,-")
+    phones = {re.sub(r"\D", "", p)[-10:] for p in PHONE.findall(t)}
+    return name, {e.lower() for e in EMAIL.findall(t)}, phones
+
+
+CREDENTIAL_LABEL = re.compile(r"\b(?:certifications?|licen[cs]es?|licensure|credentials?|registrations?)\b", re.I)
+EDUCATION_LABEL = re.compile(r"\beducation\b|\bdegrees?\b|\bacademic\b", re.I)
+# In an Education section: a degree, a school or a year. Anything else there is a detail, not a credential.
+DEGREE = re.compile(
+    r"\b(?:bachelor|master|doctor(?:ate)?|associate|diploma|degree|ged|juris|minor|major|certificate|b\.?s\.?c?|b\.?a|m\.?s\.?c?|m\.?a"
+    r"|m\.?b\.?a|ph\.?d|j\.?d|m\.?d|bsn|msn|dnp|b\.?ed|m\.?ed|university|college|institute|school|academy)\b|\b(?:19|20)\d\d\b", re.I)
+# Credential abbreviations that mean nothing else on a resume (so not MD, PE or MA).
+CREDENTIAL_NAMES = re.compile(
+    r"\b(?:RN|LPN|LVN|CNA|APRN|FNP-C|CCRN|CEN|PCCN|CNOR|OCN|BLS|ACLS|PALS|NRP|TNCC|NIHSS|EMT(?:-[BP])?|BSN|MSN|DNP|LCSW|LMSW|LMFT|LPC|BCBA"
+    r"|CPA|CFA|CFP|CMA|EA|CIA|CISA|CISM|CISSP|CCNA|CCNP|CompTIA\s\w+\+|PMP|CAPM|CSM|CSPO|PMI-ACP|SHRM-S?CP|SPHR|PHR|PMHNP|PharmD|DPT|OTR/L"
+    r"|MBA|Ph\.?D|Ed\.?D|CDL(?:-[ABC])?|OSHA[\s-](?:10|30)|EPA\s608|NATE|ServSafe|CPR|AWS\sCWI|LEED(?:\s(?:AP|GA))?|FINRA|Series\s(?:6|7|63|65|66))\b")
+CREDENTIAL_CLAIM = re.compile(
+    r"\b([A-Z][A-Za-z0-9+/]*)-\s*(?:(?:and|or)\s|,)[^.;]{0,30}-certified\b"                      # CCRN- and CEN-certified
+    r"|\b([A-Z][A-Za-z0-9+/]*(?:\s[A-Z][A-Za-z0-9+/]*){0,3})[\s-](?:certified|certification|licensed?|licensure)\b"  # PMP certified
+    r"|\b((?:Board[\s-])?(?:Certified|Licensed|Registered|Chartered)(?:\s(?:(?:in|of|and)\s)?[A-Z][\w/-]*)+)"  # Certified Welding Inspector
+    r"|\b((?:certified|licensed|registered)\s(?:in|as)\s(?:an?\s)?[A-Z][\w-]*(?:\s[A-Z][\w-]*)*)")          # licensed in Oregon
+
+
+def fact_lines(tex, commas=True):
+    """The separate items of a credentials block: rows, bullets and the parts between | · ; and commas.
+    A degree keeps its commas: "Bachelor of Science, Computer Engineering" is one fact."""
+    s = re.sub(r"\\(?:begin|end)\{tabularx?\}(?:\{[^{}]*\})*(?:\{@.*$)?", "\n", tex, flags=re.M)
+    s = re.sub(r"\\(?:vspace|hspace|fontsize|selectfont|begin|end|renewcommand|begingroup|endgroup|centering)\b\*?(?:\{[^{}]*\}|\[[^\]]*\])*", "\n", s)
+    s = re.sub(r"\\(?:hfill|par|item|quad|qquad|newline)\b|\\\\|\$\\\w+\$|·|•|\||(?<!\\)&", "\n", s)
+    out = []
+    for part in re.split(r"\n|;" + (r"|,(?![^()]*\))" if commas else ""), s):
+        t = one_line(re.sub(r"\\(?![%&$#_])[A-Za-z]*\*?|[{}]", " ", part.replace("\\,", " "))).strip(" .:")
+        if t:
+            out.append(t)
+    return out
+
+
+def credentials_of(body):
+    """(credentials, education lines): what the resume lists under a Certifications, Licenses or Education
+    heading, or in a skills row with such a label."""
+    chunks = re.split(r"\\(?:\w*section\*?|sectionhead)\{([^}]*)\}", body)
+    creds, edu = [], []
+    row = re.compile(r"(?:^|\\\\|\n)\s*(?:\\skill\w*)?\{?(?:\\bfseries|\\textbf\{)?\s*([A-Z][^&{}:\n]{2,40}?)\s*"
+                     r"(?::\s*\}|\}\s*\{|(?<!\\)&|\}?\s*:)([^\n]*)")
+    for head, text in zip(chunks[1::2], chunks[2::2]):
+        rows = [(m.group(1), m.group(2)) for m in row.finditer(text) if CREDENTIAL_LABEL.search(m.group(1))]
+        for _, items in rows:
+            creds += fact_lines(items)
+            text = text.replace(items, "")
+        if EDUCATION_LABEL.search(head):
+            edu += [t for t in fact_lines(text, commas=False) if not CREDENTIAL_LABEL.fullmatch(t)]
+        elif CREDENTIAL_LABEL.search(head) and not SKILLS_HEAD.search(head):
+            creds += fact_lines(text)
+    return creds, edu
+
+
+def credential_claims(text):
+    """Credentials named in running text: "CEN-certified", "licensed in Oregon", "Certified Welding Inspector"."""
+    out = [m.group(0) for m in CREDENTIAL_NAMES.finditer(text)]
+    for m in CREDENTIAL_CLAIM.finditer(text):
+        out.append(next(g for g in m.groups() if g))
+    return list(dict.fromkeys(out))
+
+
+# Words that widen a claim without changing its verb. A team or a unit is as narrow as it gets, so not those.
+REACH = re.compile(r"\b(?:(?!team|unit|shift|floor|class|site|page|app)\w+-wide|(?:company|enterprise|state|nation|world|system|firm)wide|globally|nationally|single-handedly"
+                   r"|sole(?:ly)?|entire)\b", re.I)
+
+
+# Abbreviations too general to be a tool or a credential anyone has to prove
+GENERAL = set("ai api b2b b2c ceo cfo ci cto er faq hr icu id it kpi pdf qa rfp roi saas sla sop ui uk us usa ux vp".split())
+
+
+def named_terms(text):
+    """Names inside a sentence (Cerner, Power BI, CRRT). A word that opens a sentence is only a capital."""
+    t = one_line(re.sub(r"\\[A-Za-z]+\*?|[{}$]", " ", text.replace("\\&", "&").replace("\\%", "%")))
+    word = r"[A-Z][A-Za-z0-9+#]*(?:[.-][A-Za-z0-9+#]+)*"
+    return [m.group(0) for m in re.finditer(rf"(?<![\w.-]){word}(?:\s{word})*", t)
+            if not re.search(r"(?:^|[.:!?]\s*|[\"“(]\s*)$", t[:m.start()])]
+
+
+def unfinished_claims(path):
+    """The word sets of bank claims whose Ceiling is still a TODO."""
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        raw = f.read()
+    return [set(bullet_sig(m.group(1), re.compile("(?!)"))[1]) for m in re.finditer(
+        r"\*\*Claim:\*\*\s*(.*?)\n-?\s*\*\*Ceiling:\*\*\s*\*?\(TODO", raw, re.S) if "**Ceiling" not in m.group(1)]
+
+
 # "Level I trauma", "Title I school", "Analyst I": the numeral, not the pronoun
 ROMAN_AFTER = NUMBERED | {
     "category", "chapter", "division", "factor", "group", "schedule", "war",
@@ -896,15 +1070,6 @@ def participial_clauses(t):
             continue
         out.append(word)
     return out
-
-
-def opens_with_verb(word, current):
-    """True for a past-tense opening verb or, under a role that is still running, a present-tense one."""
-    w = re.sub(r"^(?:co|re|pre|out|over|under|cross)-", "", word)
-    if w.endswith("ed") or w in IRREGULAR:
-        return True
-    return current and (w in PRESENT or (w.endswith("s") and (w[:-1] in PRESENT or w[:-2] in PRESENT
-                                                              or w[:-3] + "y" in PRESENT)))
 
 
 def word_limit(cfg, key, default):
@@ -1113,6 +1278,153 @@ def pdf_checks(a, d, name, pdf, tex_path, max_pages, body, engine="pdflatex"):
     return text, lines
 
 
+def check_facts(src, body, tex_path, base_path, bank_text, not_run):
+    """FAIL a changed employer, title, date, contact detail or credential; WARN on a credential left out and
+    a tool nothing records. Returns the credentials that failed, so the skills check doesn't repeat them."""
+    with open(base_path, encoding="utf-8") as f:
+        base_src = f.read()
+    b_body = body_of(base_src)
+    base_text, page = source_text(b_body), source_text(body)
+    n_base, n_page = norm_fact(base_text), norm_fact(page)
+    known = n_base + " | " + norm_fact(bank_text)
+    fix = "restore it, or if the base resume is wrong, correct that first"
+    bad = []
+
+    jobs, base_jobs = jobs_of(tex_path, body), jobs_of(base_path, b_body)
+    if jobs and base_jobs:
+        changed, notes = changed_jobs(jobs, base_jobs, n_base)
+        bad += changed
+        if notes:
+            record("WARN", "facts", f"note(s) added to a job header that the base doesn't have: {notes} (confirm with the user)")
+    else:
+        not_run.append("employers, job titles and dates against the base (couldn't read the job headers)")
+
+    (name, mails, phones), (b_name, b_mails, b_phones) = contact_of(src, body), contact_of(base_src, b_body)
+    # a name inside a link (linkedin.com/in/pat-kim) isn't the printed name
+    printed = lambda t: norm_fact(re.sub(r"\S*[@/]\S*", " ", t))
+    if has_fact(printed(base_text), norm_fact(b_name)):  # else pdftitle doesn't open with the name: nothing to compare
+        if not has_fact(printed(page), norm_fact(b_name)):
+            bad.append(f"name (the base says '{b_name}')")
+        elif name and not has_fact(norm_fact(name), norm_fact(b_name)):
+            bad.append(f"name in the PDF title, '{name}' (the base says '{b_name}')")
+    bad += [f"email {m}" for m in sorted(mails - b_mails)] + [f"phone number ending {p[-4:]}" for p in sorted(phones - b_phones)]
+    if b_mails and not mails:
+        bad.append("email is missing")
+    if bad:
+        record("FAIL", "facts", f"not what the base resume says: {'; '.join(dict.fromkeys(bad))} ({fix})")
+
+    creds, edu = credentials_of(body)
+    b_creds, b_edu = credentials_of(b_body)
+    listed = creds + [t for t in edu if DEGREE.search(t)]
+    # in running text a longer phrase is covered when the credential it opens with is ("Registered Nurse Residency")
+    claims = [c for c in credential_claims(page) if not any(has_fact(norm_fact(t), norm_fact(c)) for t in listed)]
+    unproven = [c for c in dict.fromkeys(listed + claims) if not has_fact(known, norm_fact(c))]
+    if unproven:
+        record("FAIL", "facts", f"credential(s) in neither the base resume nor evidence-bank.md: {unproven} (cut them; add one to "
+                                "the bank only when the user confirms they hold it)")
+    details = [t for t in edu if not DEGREE.search(t) and not has_fact(known, norm_fact(t))]
+    if details:
+        record("WARN", "facts", f"education detail(s) in neither the base nor the bank (confirm with the user): {details}")
+    gone = [t for t in dict.fromkeys(b_creds + [t for t in b_edu if DEGREE.search(t)]) if not has_fact(n_page, norm_fact(t))]
+    if gone:
+        record("WARN", "facts", f"credential(s) left out of this version: {gone} (fine if the user agreed; a license the job "
+                                "requires must stay)")
+    if not (bad or unproven):
+        record("PASS", "facts", "employers, titles, dates, contact details and credentials match the base resume")
+
+    prose = [summary_of(body)] + [label_re(label_macros(src)).sub("", it, count=1)
+                                  for it in items_of(accomplishment_body(body), bullet_macros(src))]
+    words = known + " " + " ".join(norm_fact(u) for u in unproven)
+
+    def on_record(term):
+        """The name itself, its plural or singular, the name in a compound ("CLABSI-free"), or a phrase
+        whose every word is on record or too general to matter ("React UIs")."""
+        n = norm_fact(term)
+        one = n[:-1] if n.endswith("s") else n
+        if one in GENERAL or any(has_fact(words, x) for x in (n, n + "s", one, norm_fact(term.split("-")[0]))):
+            return True
+        return " " in term and all(on_record(w) for w in term.split())
+
+    tools = [t for t in dict.fromkeys(t for p in prose for t in named_terms(p)) if not on_record(t)]
+    if tools:
+        record("WARN", "evidence", f"name(s) in the summary or a bullet that neither the base nor evidence-bank.md has: {tools} "
+                                   "(confirm with the user that they used it there, or cut it)")
+    return {norm_fact(c) for c in unproven}
+
+
+def compare_original(original, base):
+    """What changed when a resume was converted to LaTeX. Every later check trusts the base resume, so
+    this is the one place a slip in the conversion can be caught. Prints; never fails the resume."""
+    for path in (original, base):
+        if not os.path.isfile(path):
+            print(f"Can't compare: no file at '{path}'", file=sys.stderr)
+            return 2
+    with open(base, encoding="utf-8") as f:
+        src = f.read()
+    body = body_of(src)
+    o_lines = [re.sub(r"^(?:#+|[-*•])\s+", "", ln.replace("**", "")) for ln in init_profile.lines_of(original)]
+    layout = ("begin", "renewcommand", "setlength", "fontsize", "vspace", "hspace", "columnratio", "setcolumnwidth", "color", "rule")
+    # what prints: -- as a dash, and \\til / \\textasciitilde as the ~ in "~30%" (a bare ~ is only a space)
+    shown = re.sub(r"\\(?:til|textasciitilde)\b(?:\{\})?\s?", "\x01", drop_cmds(body, layout)).replace("--", "–")
+    o_text, b_text = " ".join(o_lines), source_text(shown).replace("\x01", "~")
+    if len(o_text.split()) < 30:
+        print(f"Can't compare: found almost no text in {original} (a scan or an image?). Compare the two by eye.", file=sys.stderr)
+        return 2
+    o_norm, b_norm = norm_fact(o_text), norm_fact(b_text)
+    (old, _), (new, _) = init_profile.read_any(original), init_profile.read_any(base)
+    missing, added = [], []
+
+    def facts(kind, items, text, out, spelled_out=True):
+        """Lists the parts of each fact ("Charge Nurse, Medical ICU") that the other version doesn't have."""
+        text = norm_fact(text, spelled_out)
+        for item in dict.fromkeys(items):
+            parts = [p.strip() for p in re.split(r"[,|·/]|\s[–—-]\s", no_note(item))]
+            gone = [p for p in parts if norm_fact(p) and not has_fact(text, norm_fact(p, spelled_out))]
+            if gone:
+                out.append(f"{kind}: {', '.join(gone)}")
+
+    for parsed, text, out in ((old, b_text, missing), (new, o_text, added)):
+        facts("employer", [c["name"] for c in parsed["companies"]], text, out)
+        # as written: an RN license in the original doesn't make "Registered Nurse" a title it gives
+        facts("job title", [t for c in parsed["companies"] for t, _ in c["roles"] if t != "Role"], text, out, spelled_out=False)
+        facts("education or credential", [t for _, t in parsed["credentials"]], text, out)
+
+    def dates(text):
+        return {date_points(m.group(0)): m.group(0) for m in init_profile.DATE.finditer(text)}
+
+    def contacts(text):
+        return ({e.lower(): e for e in EMAIL.findall(text)}
+                | {re.sub(r"\D", "", p)[-10:]: p.strip() for p in PHONE.findall(text)})
+
+    def figures(text):
+        for rx in (init_profile.DATE, EMAIL, PHONE, re.compile(r"\S*(?:/\S*\.|\.com|www\.)\S*")):
+            text = rx.sub(" . ", text)
+        text = init_profile.LICENSE_NUMBER.sub(" ", text)
+        return {x: x for x in atoms_of(units(text) | counts(text))}
+
+    for kind, read in (("date", dates), ("contact detail", contacts), ("figure", figures)):
+        was, now = read(o_text), read(b_text)
+        missing += [f"{kind}: {was[k]}" for k in was if k not in now]
+        added += [f"{kind}: {now[k]}" for k in now if k not in was]
+    reworded, unmatched = ([t for c in parsed["companies"] for _, t in c["bullets"] if not has_fact(text, norm_fact(t))]
+                           for parsed, text in ((old, b_norm), (new, o_norm)))
+
+    print(f"=== {os.path.basename(base)} compared with the original, {os.path.basename(original)} ===")
+    for head, items in (("In the original, not in the LaTeX version", missing), ("In the LaTeX version, not in the original", added),
+                        ("Bullets in the original that aren't word for word in the LaTeX version", reworded),
+                        ("Bullets in the LaTeX version that aren't word for word in the original", unmatched)):
+        if items:
+            print(f"\n{head}:")
+            print("\n".join(f"  - {i}" for i in items))
+    if original.lower().endswith(".pdf") and init_profile.pdf_is_multi_column(original):
+        print("\nThe original has two columns, so its text reads mixed together: some of these may be false alarms.")
+    n = len(missing) + len(added) + max(len(reworded), len(unmatched))
+    print(f"\nSUMMARY: {n} difference(s) to go through with the user, one by one." if n else
+          "\nSUMMARY: no differences found in employers, titles, dates, credentials, contact details, figures or bullets. "
+          "Still look at the two side by side.")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tex", nargs="?")
@@ -1124,6 +1436,7 @@ def main():
     mode.add_argument("--source-only", action="store_true")
     ap.add_argument("--max-pages", type=int)
     ap.add_argument("--check-setup", action="store_true")
+    ap.add_argument("--compare", metavar="ORIGINAL")
     a = ap.parse_args()
     global SOURCE_ONLY
     SOURCE_ONLY = a.source_only
@@ -1132,6 +1445,9 @@ def main():
     set_accepted(cfg)
     if a.check_setup:
         return check_setup(cfg)
+
+    if a.compare:
+        return compare_original(os.path.expanduser(a.compare), os.path.expanduser(a.tex or cfg.get("base_resume") or ""))
 
     if not a.tex:
         ap.error("give a VARIANT.tex, or --check-setup")
@@ -1455,6 +1771,11 @@ def main():
             record("FAIL", "scope", f"not in your verified skills (off_surface in config.json): {off}")
     bank_pos_text, bank_dnw = parse_evidence_bank(bank_path())
 
+    # ---- facts: who, where, what title, when, and which credentials (SKILL.md, "Rules that don't bend") ----
+    new_credentials = set()
+    if base_path and os.path.exists(base_path) and not is_base:
+        new_credentials = check_facts(src, body, tex_path, base_path, bank_pos_text, not_run)
+
     # ---- skills section stays inside the verified surface (bullet-craft.md, "The skills section") ----
     # off_surface catches the skills already ruled out; this catches the ones nobody recorded.
     v_skills = skills_section(body)
@@ -1471,7 +1792,8 @@ def main():
             not_run.append("skills outside the base and evidence bank (no Skills / Proficiencies heading)")
         else:
             known = [tex_words(body_of(open(base_path, encoding="utf-8").read())), tex_words(bank_pos_text)]
-            unknown = [a for a in skill_atoms(v_skills) if not any(mentions(t, a) for t in known if t)]
+            unknown = [a for a in skill_atoms(v_skills) if not any(mentions(t, a) for t in known if t)
+                       and norm_fact(a) not in new_credentials]
             if unknown:
                 record(
                     "WARN",
@@ -1634,10 +1956,26 @@ def main():
                 if up:
                     record("WARN", "scope", f"stronger verb than the base bullet: '{up[0]}' became '{up[1]}' (check its "
                                             f"ceiling in evidence-bank.md): {one_line(v_text)[:70]}…")
+                wider = {m.group(0).lower() for m in REACH.finditer(one_line(v_text))} - {
+                    m.group(0).lower() for m in REACH.finditer(one_line(b_text))}
+                if wider:
+                    record("WARN", "scope", f"wider reach than the base bullet: {sorted(wider)} (check it's true of this "
+                                            f"work): {one_line(v_text)[:70]}…")
             credit = CREDIT.search(one_line(b_text))
             if credit and not any(CREDIT.search(one_line(v)) or "-led" in v for v in became):
                 record("WARN", "scope", f"credit to someone else is gone: '{credit.group(0).strip()}' (keep it, or an "
                                         "equivalent, where the bullet still describes that work)")
+        # ---- a reworded bullet whose limit nobody has recorded yet: nothing says how far it may go ----
+        todo = unfinished_claims(bank_path())
+        if todo and not is_base:
+            kept = {" ".join(one_line(t).split()) for t in b_prose}
+            open_limits = [one_line(v)[:50] for j, became in sorted(origin.items()) for v in became
+                           if one_line(v) not in kept
+                           and any(len(b_sigs[j][1] & c) / max(1, min(len(b_sigs[j][1]), len(c))) >= 0.8 for c in todo)]
+            if open_limits:
+                record("WARN", "scope", f"{len(open_limits)} reworded bullet(s) with no limit recorded in evidence-bank.md (ask "
+                                        "what part was theirs, and the most they'd say in an interview, then fill in the "
+                                        f"Ceiling): {open_limits}")
         for par in sorted(set(re.findall(r"\([^()]*-led\b[^)]*\)", bbody))):
             if par not in body:
                 record(
@@ -1675,7 +2013,7 @@ def main():
 
 # Each gate in everyday words, for the SUMMARY line a non-technical user reads first.
 GATE_WORDS = {
-    "setup": "setup", "render": "PDF build and page fit", "no-wrap": "headline fits on one line",
+    "facts": "jobs, dates, credentials and contact details", "setup": "setup", "render": "PDF build and page fit", "no-wrap": "headline fits on one line",
     "metadata": "PDF title", "ats": "applicant-tracking readability", "shape": "sentence style",
     "density": "bullet and summary length", "scope": "claims within your recorded scope",
     "evidence": "numbers and skills match your record", "spelling": "name spellings",
