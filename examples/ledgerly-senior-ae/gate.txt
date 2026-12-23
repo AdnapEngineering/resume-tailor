@@ -30,3 +30,4 @@ Sales       Full-cycle selling, discovery, multi-threading, mutual action plans,
 [PASS] evidence: 19/19 base metrics present
 
 RESULT: PASS
+SUMMARY: all required checks passed; 1 thing(s) to look at (applicant-tracking readability).

@@ -358,6 +358,8 @@ python3 <skill>/scripts/check_variant.py "$VARIANT" --base "$BASE" --keywords ke
 
 Never put a gap keyword on a plain line of `keywords.txt`. The gate fails a
 missing keyword, and that pressure is how a stretched bullet gets written.
+Write a gap as the missing thing itself (`# gap: fluent Spanish`, not
+`# gap: Spanish`, when the page lists conversational Spanish).
 
 **No LaTeX in this session** (no `pdflatex`, or no XeLaTeX for a
 `fontspec` layout, and not installable, as in some chat apps): add `--source-only`. It runs every check that reads the
@@ -371,7 +373,9 @@ back, the handoff says which checks didn't run.
 The script compiles twice (`hyperref` settles on the second pass) and
 prints PASS / WARN / FAIL per gate: page count and page-1 bullet split;
 one-line sub-heading and `pdftitle` vs. the role heading; placed keywords
-present (gaps listed, open asks WARN); owner spellings; sentence shape,
+present (open asks WARN, and a `# gap:` keyword claimed on the page FAILs);
+verbs stronger than the base bullet's, and "led by" credits that are gone
+(WARN: check the ceiling in the bank); owner spellings; sentence shape,
 density WARNs (bullet/sentence/summary length), and banlist; base figures kept and
 none replaced by an unrecorded one (step 7's `# drop:` covers an approved cut);
 the config's scope lists and quoted `Do not write` phrases; no unescaped
