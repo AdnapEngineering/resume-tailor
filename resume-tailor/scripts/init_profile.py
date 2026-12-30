@@ -103,6 +103,28 @@ def mentioned(term, text):
     return re.search(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", text, re.I) is not None
 
 
+_SECTION = (r"(?:(?:technical|professional|core|key|clinical|relevant|career|executive|selected|personal|work|volunteer)\s+)*"
+            r"(?:summary|profile|overview|objective|skills|proficienc(?:y|ies)|competenc(?:y|ies)|technologies|tools|experience"
+            r"|employment|history|education|projects?|certifications?|licen[cs]es?|publications?|awards?|languages|interests)")
+SECTION_NAME = re.compile(rf"{_SECTION}(?:\s*(?:&|and|,|/)\s*{_SECTION})*", re.I)
+
+
+def role_heading(body):
+    """The match for the \\sectionhead that names the target role, or None. It is the first one, unless
+    that is already a section ("Technical Skills"): then the layout prints the role some other way."""
+    m = re.search(r"\\sectionhead\{([^}]*)\}", body)
+    return None if m and SECTION_NAME.fullmatch(plain(m.group(1)).replace("\\&", "&").strip()) else m
+
+
+def opening_summary(body):
+    """The summary of a layout whose first \\sectionhead is a section: the last paragraph of prose above it."""
+    for par in reversed(re.split(r"\n\s*\n|\\par\b|\\endgroup\b|\\end\{\w+\}", body[:body.find("\\sectionhead{")])):
+        words = re.sub(r"\\[A-Za-z]+\*?(?:\{[^}]*\})?", " ", par).split()
+        if len(words) >= 12 and re.search(r"[a-z)]\.(?:\s|$)", par) and "@" not in par:
+            return " ".join(par.split())
+    return ""
+
+
 def parse_resume(tex_path):
     raw = open(tex_path, encoding="utf-8").read()
     body_m = re.search(r"\\begin\{document\}(.*)\\end\{document\}", strip_comments(raw), re.S)
@@ -110,7 +132,8 @@ def parse_resume(tex_path):
 
     # Tagline parts
     tagline_parts = []
-    sec_m = re.search(r"\\sectionhead\{([^}]*)\}(.*?)(?:\\sectionhead\{|\n\s*\n)", body, re.S)
+    has_role = role_heading(body)
+    sec_m = has_role and re.search(r"\\sectionhead\{([^}]*)\}(.*?)(?:\\sectionhead\{|\n\s*\n)", body, re.S)
     role_title = plain(sec_m.group(1)) if sec_m else ""
     if sec_m:
         bf = re.search(r"\\bfseries\s+(.*?)\}\\par", sec_m.group(2), re.S)
@@ -122,11 +145,13 @@ def parse_resume(tex_path):
             tagline_parts = parts[1:] if len(parts) > 1 else parts
 
     # Summary
-    sum_m = re.search(r"\\sectionhead\{[^}]*\}.*?\\endgroup(.*?)\\sectionhead", body, re.S)
+    sum_m = has_role and re.search(r"\\sectionhead\{[^}]*\}.*?\\endgroup(.*?)\\sectionhead", body, re.S)
     if not sum_m:  # a Summary / Profile section of its own, e.g. the sidebar template's \sidesection{Profile}
         sum_m = re.search(r"\\\w*section\*?\{\s*(?:professional\s+|career\s+)?(?:summary|profile|about(?: me)?|overview)"
                           r"\s*\}(.*?)(?=\\\w*section\*?\{|\\switchcolumn|\\end\{paracol\}|$)", body, re.I | re.S)
     summary = plain(re.sub(r"\\par\b|^\s*\{\\raggedright|\}\s*$", "", sum_m.group(1).strip())) if sum_m else ""
+    if not summary and not has_role and "\\sectionhead{" in body:
+        summary = plain(opening_summary(body))
 
     # Skills table
     skills_by_cat = []

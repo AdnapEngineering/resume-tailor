@@ -172,8 +172,8 @@ Then write a one-sentence **thread** (`% Thread:` comment at the top of the
 variant `.tex`): the single true argument for why the candidate fits this
 role, and the one or two bank stories that prove it. Bullet order and summary
 framing follow that thread, those stories sit on page 1, and a cover letter
-starts from the same line: a resume and a letter that lead with different
-stories argue for two different people.
+argues one claim inside it, narrower but never different: a resume and a letter
+that lead with different stories argue for two different people.
 
 **5. Map requirements to evidence** with the table in the evidence bank.
 Check the ceiling on every item before it touches a bullet. Requirements
@@ -409,7 +409,10 @@ the last bullet spill.
 touch the font, margins, `\linespread`, or manual `\vspace`. The preamble's
 `\hyphenation{...}` list and `\emergencystretch` stop long names from
 breaking across lines, which splits keywords in ATS text. If a variant adds
-a name that hyphenates, add it to that list. Block spacing comes from the
+a name that hyphenates, add it to that list. `\exhyphenpenalty=10000` does the
+same for a word with its own hyphen, which an ATS can read as one word
+("crossfunctional"). When the gate warns about one and the preamble lacks that
+line, propose adding it to the base. Block spacing comes from the
 layout's own commands (`\company` / `\roleline` / `\scopeline` in the
 template). Don't touch the preamble, macros, or layout. Only the content
 slots change.
