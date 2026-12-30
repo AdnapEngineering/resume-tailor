@@ -458,15 +458,20 @@ def accomplishment_body(body):
 
 
 def summary_of(body):
-    m = re.search(r"\\sectionhead\{[^}]*\}.*?\\endgroup(.*?)\\sectionhead", body, re.S)
+    has_role = init_profile.role_heading(body)
+    m = has_role and re.search(r"\\sectionhead\{[^}]*\}.*?\\endgroup(.*?)\\sectionhead", body, re.S)
     if not m:
         m = SUMMARY_HEAD.search(body)  # any layout with a Summary/Profile section
-    if not m:
+    if m:
+        raw = m.group(1)
+    elif not has_role and "\\sectionhead{" in body:
+        raw = init_profile.opening_summary(body)
+    else:
         return ""
     # drop layout commands and a heading ahead of the text (\vspace{2pt}, \summaryhead{Executive Summary})
     layout = (r"vspace\*?|\w*head|noindent|par|medskip|smallskip|bigskip|raggedright|centering"
               r"|small|footnotesize|normalsize|selectfont|fontsize|color")
-    text = re.sub(r"^(?:\s*\{|\s*\\(?:" + layout + r")\b(?:\{[^}]*\})*)+", "", m.group(1))
+    text = re.sub(r"^(?:\s*\{|\s*\\(?:" + layout + r")\b(?:\{[^}]*\})*)+", "", raw)
     return " ".join(text.split())
 
 
@@ -480,9 +485,9 @@ SKILL_QUALIFIER = re.compile(
 def skills_section(body):
     """The text under every skills heading (Skills, Technical Proficiencies, Core
     Competencies, Skills & Tools...), up to the next heading or column switch.
-    The first \\sectionhead is the role line, never a section."""
+    The \\sectionhead with the role line is never a section."""
     chunks = re.split(r"(\\(?:\w*section\*?|sectionhead)\{[^}]*\})", body)
-    out, role_seen = [], False
+    out, role_seen = [], not init_profile.role_heading(body)
     for i in range(1, len(chunks), 2):
         if chunks[i].startswith("\\sectionhead") and not role_seen:
             role_seen = True
@@ -802,6 +807,9 @@ def claim_verbs(text):
     out = []
     for m in CLAIM_VERB.finditer(t):
         verb = m.group(1).lower()
+        bare = verb != VERB_FAMILY[verb] and not verb.endswith("ing")
+        if bare and re.match(r"\s*(?:[,;.)]|$|(?:and|or|in|on|at|for|to|with|teams?|partners?|leads?|leaders?)\b)", t[m.end():]):
+            continue  # "partnered with product, design, and marketing": a function, not something they did
         after = [w for w in re.findall(r"[a-z]{3,}", t[m.end():].lower()) if w not in STOPWORDS][:4]
         out.append((VERB_FAMILY[verb], VERB_RANK[verb], set(after)))
     return out
@@ -1181,6 +1189,21 @@ def run(cmd, cwd):
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
+def broken_compounds(source, reading):
+    """{word: how it reads} for hyphenated words the page breaks at their own hyphen. An ATS that
+    rejoins lines the way pdftotext does reads "cross-/functional" as "crossfunctional"."""
+    out = {}
+    words = sorted(set(re.findall(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![\w-])", source)))
+    for word in {w.lower(): w for w in words}.values():  # "Cross-functional" and "cross-functional" once
+        for i in (m.start() for m in re.finditer("-", word)):
+            first, rest = re.escape(word[:i]), re.escape(word[i + 1:])
+            whole = lambda joint: rf"(?<![\w-]){first}{joint}{rest}(?![\w-])"
+            if re.search(whole(r"(?:[-\u2010]\s*\n\s*)?"), reading, re.I) and not re.search(whole(""), source, re.I):
+                out[word] = word[:i] + word[i + 1:]
+                break
+    return out
+
+
 def pdf_checks(a, d, name, pdf, tex_path, max_pages, body, engine="pdflatex"):
     """Compile (unless --no-compile), then the checks that read the PDF: pages, page-1 break,
     and the text layer an ATS imports. Returns (text, lines), or None after a fatal FAIL."""
@@ -1271,6 +1294,15 @@ def pdf_checks(a, d, name, pdf, tex_path, max_pages, body, engine="pdflatex"):
         if not garbled
         else f"{garbled} (cid:N)/U+FFFD glyph(s): a font lacks a Unicode map, an ATS reads garbage",
     )
+    broken = broken_compounds(source_text(body), run(["pdftotext", pdf, "-"], d).stdout)
+    if broken:
+        record(
+            "WARN",
+            "ats",
+            f"word(s) broken across lines at their own hyphen: {list(broken)} (an ATS may read "
+            f"{', '.join(repr(w) for w in broken.values())}; "
+            "add \\exhyphenpenalty=10000 to the preamble, in the base too)",
+        )
     flat_text = " ".join(text.split()).lower()
     for url in re.findall(r"\\href\{mailto:([^}]*)\}", body):
         if url.lower() not in flat_text:
@@ -1517,7 +1549,7 @@ def main():
 
     # ---- sub-heading under \sectionhead ----
     tag_raw = ""
-    m = re.search(r"\\sectionhead\{([^}]*)\}", body)
+    m = init_profile.role_heading(body)
     if m:
         role = plain(m.group(1)).replace("\\&", "&").strip()
         tm = re.search(
@@ -1560,14 +1592,14 @@ def main():
                     f"sub-heading wraps (must be 1 line): {after[:3]}",
                 )
     else:
-        not_run.append("one-line sub-heading (no \\sectionhead{})")
+        not_run.append("one-line sub-heading (no \\sectionhead{} with the role)")
 
     # ---- PDF metadata title matches the visible role heading ----
     # A variant that retitles the heading (e.g. drops "Senior" for a mid-level
     # req) but keeps the base's pdftitle leaks the old title to an ATS.
     pt = re.search(r"pdftitle=\{([^}]*)\}", strip_comments(src))
     if not m:
-        not_run.append("pdftitle vs. role heading (no \\sectionhead{})")
+        not_run.append("pdftitle vs. role heading (no \\sectionhead{} with the role)")
     elif not pt:
         record("WARN", "metadata", "no pdftitle in \\hypersetup: an ATS may show the file name as the title")
     if m and pt:

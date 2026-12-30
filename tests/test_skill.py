@@ -1064,6 +1064,36 @@ class TestGate(Base):
                             for l in lines(r.stdout, "FAIL")), r.stdout[-800:])
         self.assertIn("no pdftitle", "\n".join(lines(r.stdout, "WARN")))
 
+    def test_a_word_broken_at_its_own_hyphen_warns(self):
+        """Without \\exhyphenpenalty a line may end on "cross-", which extracts as "crossfunctional"."""
+        src = read(os.path.join(TEMPLATES, "Classic_Resume.tex"))
+        bullets = "".join(f"\\item Rebuilt {'x' * n} " + "cross-functional " * 30 + "handoffs.\n" for n in range(1, 13, 2))
+        src = src.replace("\\end{itemize}", bullets + "\\end{itemize}", 1)
+        fixed, broken = os.path.join(self.tmp, "fixed.tex"), os.path.join(self.tmp, "broken.tex")
+        write(fixed, src)
+        write(broken, re.sub(r"\\exhyphenpenalty=\d+.*", "", src))
+        says = "broken across lines at their own hyphen: ['cross-functional'] (an ATS may read 'crossfunctional'"
+        self.assertTrue(any(says in l for l in lines(self.gate(broken).stdout, "WARN")))
+        self.assertNotIn("at their own hyphen", self.gate(fixed).stdout)
+
+    def test_broken_compounds_reads_what_the_parser_reads(self):
+        broken = load_script_module("check_variant_compounds", "check_variant.py").broken_compounds
+        for source, reading, says in (
+            ("cut time-to-launch by half", "cut time-tolaunch by half", {"time-to-launch": "time-tolaunch"}),
+            ("a React micro-frontend", "a React micro-\nfrontend", {"micro-frontend": "microfrontend"}),
+            ("a React micro-frontend", "a React\nmicro-frontend", {}),
+            ("follow-up and followup", "follow-up and followup", {}),  # the page has both spellings
+            ("onboarding work", "onboarding work", {}),
+            ("reports to 5--10-minute", "reports to 5\u201310-minute", {}),
+        ):
+            with self.subTest(source):
+                self.assertEqual(broken(source, reading), says)
+
+    def test_templates_never_break_a_word_at_its_hyphen(self):
+        for name, path in GATED_RESUMES.items():
+            if "nurse" not in name:
+                self.assertRegex(read(path), r"(?m)^\\exhyphenpenalty=10000", name)
+
     def test_missing_pdf_with_no_compile_is_a_fail_not_a_crash(self):
         base = self.copy(os.path.join(TEMPLATES, "Classic_Resume.tex"))
         run("init_profile.py", "--resume", base, home=self.home)
@@ -1458,6 +1488,11 @@ class TestClaims(Base):
             ("Built a site and led its launch.", "Led a site launch.", None),
             ("Ran the site for a team.", "Ran the site, designed by an agency.", None),
             ("Ran the ward.", "Ran the ward on managed care plans.", None),
+            ("Ran the launch.", "Ran the launch, partnering with product, design, and marketing.", None),
+            ("Ran the launch.", "Ran the launch with product and design.", None),
+            ("Ran the launch.", "Ran the launch with product and design in weekly reviews.", None),
+            ("Ran the launch.", "Ran the launch by designing, building, and testing the site.", ("ran", "designed")),
+            ("Ran the launch.", "Designed, built, and shipped the launch.", ("ran", "designed")),
         ):
             with self.subTest(variant):
                 self.assertEqual(up(base, variant), verbs)
@@ -1590,6 +1625,61 @@ class TestFacts(Base):
         plain_article = os.path.join(self.tmp, "nojobs.tex")
         write(plain_article, read(jake).replace("05/2022 - Present", ""))
         self.assertIn("employers, job titles and dates against the base", self.gate(base=plain_article).stdout)
+
+
+class TestHeadlineOutsideSectionhead(Base):
+    """A layout that prints the role as a plain centered line, so its first \\sectionhead is
+    already a section ("Skills & Tools"). --source-only, so these need no LaTeX."""
+
+    def setUp(self):
+        super().setUp()
+        src = read(os.path.join(TEMPLATES, "Classic_Resume.tex"))
+        role = "\\sectionhead{Operations \\& Program Manager}"
+        self.assertEqual(src.count(role), 1)
+        self.base = os.path.join(self.tmp, "Pat_Kim_Resume.tex")
+        write(self.base, src.replace(role, "{\\centering\\bfseries Operations \\& Program Manager\\par}"))
+        run("init_profile.py", "--resume", self.base, home=self.home)
+
+    def gate(self, *edits):
+        src = read(self.base)
+        for old, new in edits:
+            self.assertIn(old, src)
+            src = src.replace(old, new, 1)
+        tex = os.path.join(self.tmp, "variant.tex")
+        write(tex, src)
+        return run("check_variant.py", tex, "--base", self.base, "--source-only", home=self.home)
+
+    def test_a_section_is_not_taken_for_the_headline(self):
+        r = self.gate()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("visible heading", r.stdout)
+        self.assertIn("pdftitle vs. role heading (no \\sectionhead{} with the role)", r.stdout)
+
+    def test_the_summary_and_skills_are_still_checked(self):
+        cv = load_script_module("check_variant_headline", "check_variant.py")
+        template = cv.body_of(read(os.path.join(TEMPLATES, "Classic_Resume.tex")))
+        body = cv.body_of(read(self.base))
+        self.assertTrue(cv.summary_of(template))
+        self.assertEqual(cv.summary_of(body), cv.summary_of(template))
+        self.assertTrue(cv.skills_section(template))
+        self.assertEqual(cv.skills_section(body), cv.skills_section(template))
+        self.set_config(core_skills=["Salesforce", "COBOL"])
+        self.assertIn("COBOL", "\n".join(lines(self.gate().stdout, "FAIL")))
+
+    def test_setup_reads_the_summary_and_no_false_role(self):
+        ip = load_script_module("init_profile_headline", "init_profile.py")
+        template = ip.parse_resume(os.path.join(TEMPLATES, "Classic_Resume.tex"))
+        parsed = ip.parse_resume(self.base)
+        self.assertEqual(parsed["role_title"], "")
+        self.assertIn(parsed["summary"][:60], template["summary"])
+
+    def test_role_titles_that_name_a_section_word_are_still_roles(self):
+        ip = load_script_module("init_profile_roles", "init_profile.py")
+        for name, is_role in (("Director of Education", True), ("Project Manager", True), ("Skills Trainer", True),
+                              ("Customer Experience Lead", True), ("Technical Skills", False), ("Skills \\& Tools", False),
+                              ("Education \\& Certifications", False), ("Professional Experience", False), ("Projects", False)):
+            with self.subTest(name):
+                self.assertEqual(ip.role_heading("\\sectionhead{%s}" % name) is not None, is_role)
 
 
 class TestBank(Base):

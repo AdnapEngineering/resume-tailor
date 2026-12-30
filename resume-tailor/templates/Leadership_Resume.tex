@@ -34,6 +34,7 @@
 \usepackage[expansion=false]{microtype}  % font expansion is for justified text; ragged-right lines don't need it
 \usepackage{ragged2e}  % ragged-right body: even word spacing, no stretched lines
 \hyphenpenalty=10000  % no hyphenated words at line ends (they split keywords in ATS text)
+\exhyphenpenalty=10000  % nor a break at a word's own hyphen: parsers join cross-/functional into one word
 \setlength{\RaggedRightRightskip}{0pt plus 4em}  % with no hyphens, a short line must stay acceptable
 % fi/fl ligatures can extract as single glyphs (whitﬁeld), breaking emails and keywords in ATS text
 \DisableLigatures[f]{encoding = *, family = *}
